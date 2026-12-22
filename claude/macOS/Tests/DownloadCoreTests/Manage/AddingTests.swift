@@ -307,6 +307,39 @@ import Testing
         #expect(bench.transfer.runs[0].credential == Credential(userName: "me", password: "secret"))
     }
 
+    @Test func aSavedLoginIsNotSentWithoutEncryption() async throws {
+        let bench = Bench(asks: true)
+        try bench.manager.save(SiteLogin(pattern: "example.org", userName: "reader"), password: "secret")
+        await bench.manager.propose(URL(string: "http://example.org/a.zip")!)
+        await bench.manager.propose(URL(string: "https://example.org:8443/a.zip")!)
+        #expect(bench.transfer.probes.map(\.credential) == [nil, nil])
+    }
+
+    @Test(arguments: [("http://example.org/a.zip", "http://example.org"), ("https://example.org:8443/a.zip", "example.org:8443")])
+    func aLoginIsSavedForTheAddressItWasTypedFor(_ url: String, _ pattern: String) async {
+        let bench = Bench(asks: true)
+        let login = Credential(userName: "reader", password: "right")
+        await bench.manager.propose(URL(string: url)!, login: login, savesLogin: true)
+        #expect(bench.manager.logins.map(\.pattern) == [pattern])
+        await bench.manager.propose(URL(string: url)!.deletingLastPathComponent().appendingPathComponent("b.zip"))
+        #expect(bench.transfer.probes.last?.credential == login)
+        await bench.manager.propose(URL(string: "https://example.org:9000/c.zip")!)
+        #expect(bench.transfer.probes.last?.credential == nil)
+    }
+
+    @Test func aTypedLoginStaysWithItsProtocolAndPort() async throws {
+        let bench = Bench()
+        let id = bench.add("a.zip")[0]
+        await bench.fail("a.zip", .loginRefused(realm: nil))
+        bench.manager.provideLogin(Credential(userName: "reader", password: "pw"), for: id, saves: false)
+        await bench.untilRunning("a.zip")
+        for url in ["http://example.org/a.zip", "https://example.org:8443/a.zip"] {
+            _ = await bench.manager.refreshURL(id, with: URL(string: url)!)
+            #expect(bench.transfer.probes.last?.credential == nil)
+            bench.manager.edit(id, url: bench.url("a.zip"), note: "")
+        }
+    }
+
     // MARK: Batch
 
     @Test func batchEntriesKnowTheirNameAndCategory() {
@@ -352,5 +385,17 @@ import Testing
         #expect(sizes[entries[3].id] == nil && sizes[entries[4].id] == nil)
         #expect(bench.transfer.mostProbesAtOnce <= 6)
         #expect(bench.transfer.probes.allSatisfy { $0.context.cookies == "a=b" })
+    }
+
+    @Test func cookiesOfAListGoOnlyToTheSiteOfItsPage() async {
+        let bench = Bench()
+        let entries = ["https://example.org/a.zip", "http://example.org/b.zip", "https://example.org:8443/c.zip"]
+            .map { bench.manager.batchEntry(for: URL(string: $0)!) }
+        let context = RequestContext(sourcePage: bench.url("page"), cookies: "session=1")
+        _ = await bench.manager.sizes(for: entries, context: context)
+        #expect(Set(bench.transfer.probes.filter { $0.context.cookies != nil }.map(\.url)) == [entries[0].url])
+        bench.manager.addBatch(entries, folder: nil, categoryID: nil, start: .now, context: context)
+        #expect(bench.manager.items.map(\.context.cookies) == ["session=1", nil, nil])
+        #expect(bench.manager.items.allSatisfy { $0.context.sourcePage == bench.url("page") })
     }
 }

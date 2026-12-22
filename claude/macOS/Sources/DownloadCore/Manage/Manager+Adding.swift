@@ -89,7 +89,7 @@ extension DownloadManager {
     /// Fills in sizes for the batch window. Unknown sizes stay nil.
     public func sizes(for entries: [BatchEntry], context: RequestContext) async -> [UUID: Int64] {
         let transfer = dependencies.transfer
-        var requests = entries.map { request($0.id, url: $0.url, context: context) }.makeIterator()
+        var requests = entries.map { request($0.id, url: $0.url, context: context.ofPage(for: $0.url)) }.makeIterator()
         return await withTaskGroup(of: (UUID, Int64?).self) { group in
             func checkNext() {
                 guard let request = requests.next() else { return }
@@ -113,7 +113,7 @@ extension DownloadManager {
             let (url, login) = entry.url.separatingLogin
             let category = categoryID ?? entry.categoryID
             var item = DownloadItem(url: url, fileName: FileNames.sanitise(entry.fileName), folder: folder ?? self.folder(for: category),
-                                    categoryID: category, context: context, queueID: queue?.id, dateAdded: now)
+                                    categoryID: category, context: context.ofPage(for: url), queueID: queue?.id, dateAdded: now)
             item.state = queue?.isRunning ?? true ? .waiting : .notStarted
             item.queuePosition = nextPosition(in: queue?.id)
             if let login { remember(login, for: item.id, at: url, saves: false) }
@@ -298,4 +298,9 @@ extension DownloadManager {
     func nextPosition(in queue: UUID?) -> Int {
         (items.lazy.filter { $0.queueID == queue }.map(\.queuePosition).max() ?? -1) + 1
     }
+}
+
+private extension RequestContext {
+    /// The cookies of a list belong to the site of its page.
+    func ofPage(for url: URL) -> RequestContext { sourcePage.map { moved(from: $0, to: url) } ?? self }
 }

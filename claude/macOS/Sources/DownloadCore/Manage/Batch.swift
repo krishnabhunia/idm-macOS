@@ -71,14 +71,15 @@ public enum LinkExtractor {
     }
 }
 
-/// Matches `files.example.org`, `*.example.org` and `files.example.org/staff/*`.
+/// Matches `files.example.org`, `*.example.org`, `files.example.org/staff/*` and `files.example.org:8080`.
 public struct SitePattern: Hashable, Sendable {
     public var text: String
     public init(_ text: String) { self.text = text }
 
     public func matches(_ url: URL) -> Bool {
-        let (host, path) = parts
+        let (host, port, path) = parts
         guard !host.isEmpty, let urlHost = url.host?.lowercased(), Self.matches(urlHost[...], host[...]) else { return false }
+        guard port == nil || port == url.portInUse else { return false }
         guard !path.isEmpty else { return true }
         let urlPath = url.standardized.path(percentEncoded: false)
         return path.contains("*") ? Self.matches(urlPath[...], path[...]) : urlPath == path || urlPath.hasPrefix(path + "/")
@@ -86,18 +87,32 @@ public struct SitePattern: Hashable, Sendable {
 
     /// Higher is more specific. Used to pick between several matches. An exact host wins, then the longer host, then the longer path.
     public var specificity: Int {
-        let (host, path) = parts
+        let (host, _, path) = parts
         func letters(_ text: String) -> Int { min(999, text.count { $0 != "*" }) }
         return (host.contains("*") ? 0 : 1_000_000) + letters(host) * 1000 + letters(path)
     }
 
-    private var parts: (host: String, path: String) {
+    /// Only when written with `http://`.
+    var allowsHTTP: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://") }
+    var port: Int? { parts.port }
+
+    private var parts: (host: String, port: Int?, path: String) {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let scheme = text.range(of: "://") { text = String(text[scheme.upperBound...]) }
         let slash = text.firstIndex(of: "/") ?? text.endIndex
         var path = String(text[slash...])
         if path.hasSuffix("/") { path.removeLast() }
-        return (text[..<slash].lowercased(), path)
+        var host = text[..<slash].lowercased()
+        var port: Int?
+        if let match = host.wholeMatch(of: /(\[.*\]|[^:]*):(\d+)/) { (host, port) = (String(match.1), Int(match.2)) }
+        return (host.trimmingCharacters(in: ["[", "]"]), port, path)
+    }
+
+    /// Exactly the site of a URL, for a login that worked there.
+    init?(site url: URL) {
+        guard var host = url.host else { return nil }
+        if host.contains(":") { host = "[\(host)]" }
+        text = (url.scheme?.lowercased() == "http" ? "http://" : "") + host + (url.port.map { ":\($0)" } ?? "")
     }
 
     /// `*` stands for any text.
@@ -112,10 +127,13 @@ public struct SitePattern: Hashable, Sendable {
 }
 
 extension Sequence where Element == SiteLogin {
-    /// The most specific login for this URL.
-    func best(for url: URL) -> SiteLogin? {
-        filter { SitePattern($0.pattern).matches(url) }
-            .max { SitePattern($0.pattern).specificity < SitePattern($1.pattern).specificity }
+    /// The most specific login for this URL. A password goes out unencrypted, or to a special port, only when the login says so.
+    public func best(for url: URL) -> SiteLogin? {
+        filter { login in
+            let pattern = SitePattern(login.pattern), scheme = url.scheme?.lowercased()
+            return pattern.matches(url) && (scheme == "https" || pattern.allowsHTTP) &&
+                (pattern.port != nil || url.portInUse == (scheme == "https" ? 443 : 80))
+        }.max { SitePattern($0.pattern).specificity < SitePattern($1.pattern).specificity }
     }
 }
 

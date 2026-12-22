@@ -122,6 +122,32 @@ import Testing
         #expect(!matches("", "https://files.example.org/a.zip"))
     }
 
+    @Test func aPortCountsWhenThePatternHasOne() {
+        #expect(matches("files.example.org:8080", "https://files.example.org:8080/a.zip"))
+        #expect(matches("files.example.org:443", "https://files.example.org/a.zip"))
+        #expect(!matches("files.example.org:8080", "https://files.example.org/a.zip"))
+        #expect(matches("files.example.org", "https://files.example.org:8080/a.zip"))
+        #expect(matches("files.example.org:8080/staff/*", "https://files.example.org:8080/staff/a.zip"))
+        #expect(matches("[::1]:8080", "http://[::1]:8080/a.zip"))
+        #expect(!matches("[::1]", "http://[::2]/a.zip"))
+    }
+
+    @Test func aLoginIsForHTTPSUnlessItSaysOtherwise() {
+        func matches(_ pattern: String, _ url: String) -> Bool {
+            [SiteLogin(pattern: pattern, userName: "")].best(for: URL(string: url)!) != nil
+        }
+        for pattern in ["files.example.org", "https://files.example.org"] {
+            #expect(matches(pattern, "https://files.example.org/a.zip"))
+            #expect(!matches(pattern, "http://files.example.org/a.zip"))
+            #expect(!matches(pattern, "https://files.example.org:8443/a.zip"))
+        }
+        #expect(matches("http://files.example.org", "http://files.example.org/a.zip"))
+        #expect(matches("HTTP://files.example.org/", "https://files.example.org/a.zip"))
+        #expect(!matches("http://files.example.org", "http://files.example.org:8080/a.zip"))
+        #expect(matches("http://files.example.org:8080", "http://files.example.org:8080/a.zip"))
+        #expect(!matches("files.example.org:8080", "http://files.example.org:8080/a.zip"))
+    }
+
     @Test func mostSpecificLoginWins() {
         let logins = ["*.example.org", "files.example.org", "files.example.org/staff/*"].map { SiteLogin(pattern: $0, userName: $0) }
         #expect(logins.best(for: URL(string: "https://files.example.org/staff/a.zip")!)?.pattern == "files.example.org/staff/*")

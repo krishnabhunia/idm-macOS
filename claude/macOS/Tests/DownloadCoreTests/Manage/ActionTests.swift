@@ -179,6 +179,15 @@ import Testing
         #expect(bench.manager.item(id)?.context.cookies == nil)
     }
 
+    @Test(arguments: [("https://example.org/b.zip", true), ("https://EXAMPLE.org:443/b.zip", true), ("http://example.org/b.zip", false),
+                      ("https://example.org:8443/b.zip", false), ("https://www.example.org/b.zip", false)])
+    func cookiesStayWithTheirSite(_ url: String, _ keeps: Bool) {
+        let context = RequestContext(referrer: "r", cookies: "session=1")
+        let moved = context.moved(from: URL(string: "https://example.org/a.zip")!, to: URL(string: url)!)
+        #expect(moved.cookies == (keeps ? "session=1" : nil))
+        #expect(moved.referrer == "r")
+    }
+
     // MARK: Get Info, categories, logins
 
     @Test func editChangesTheURLOnlyWhenNotRunning() async {

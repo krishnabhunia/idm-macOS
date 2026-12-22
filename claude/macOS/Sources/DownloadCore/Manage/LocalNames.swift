@@ -45,6 +45,13 @@ actor FileMover {
 extension URL {
     var isWeb: Bool { ["http", "https"].contains(scheme?.lowercased()) && host?.isEmpty == false }
 
+    var portInUse: Int? { port ?? (scheme?.lowercased() == "https" ? 443 : scheme?.lowercased() == "http" ? 80 : nil) }
+
+    /// The same protocol, server and port.
+    func isSameSite(as other: URL) -> Bool {
+        scheme?.lowercased() == other.scheme?.lowercased() && host?.lowercased() == other.host?.lowercased() && portInUse == other.portInUse
+    }
+
     /// Takes "user:password@" out of the URL, so the password is never saved with it.
     var separatingLogin: (url: URL, login: Credential?) {
         guard user != nil || password != nil, var parts = URLComponents(url: self, resolvingAgainstBaseURL: false) else { return (self, nil) }

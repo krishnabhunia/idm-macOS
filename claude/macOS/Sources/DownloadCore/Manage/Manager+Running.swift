@@ -32,7 +32,7 @@ struct FetchedFile: Sendable {
 /// Goes only to the server it was typed for.
 struct TypedLogin {
     var credential: Credential
-    var host: String?
+    var url: URL
     var saves: Bool
 }
 
@@ -63,7 +63,7 @@ extension DownloadManager {
         change(id) {
             $0.state = run?.isConnected == true ? .downloading : .connecting
             $0.lastTry = now
-            if typedLogins[id]?.host != $0.url.host { $0.loginID = logins.best(for: $0.url)?.id }
+            if typedLogins[id]?.url.isSameSite(as: $0.url) != true { $0.loginID = logins.best(for: $0.url)?.id }
         }
         // A download that was already being fetched while the user decided just goes on.
         if run == nil { startRun(id) }
@@ -362,7 +362,7 @@ extension DownloadManager {
     }
 
     func remember(_ login: Credential, for id: UUID, at url: URL, saves: Bool) {
-        typedLogins[id] = TypedLogin(credential: login, host: url.host, saves: saves)
+        typedLogins[id] = TypedLogin(credential: login, url: url, saves: saves)
     }
 
     // MARK: What a request needs
@@ -381,16 +381,16 @@ extension DownloadManager {
 
     /// What the user typed for this download, else the most specific saved login.
     private func credential(for url: URL, id: UUID) -> Credential? {
-        if let typed = typedLogins[id], typed.host == url.host { return typed.credential }
+        if let typed = typedLogins[id], typed.url.isSameSite(as: url) { return typed.credential }
         guard let login = logins.best(for: url), let password = try? dependencies.credentials.password(for: login.id) else { return nil }
         return Credential(userName: login.userName, password: password)
     }
 
     /// Saves a typed login for its server once the server has let it in.
     func loginAccepted(_ id: UUID) {
-        guard let typed = typedLogins[id], typed.saves, let host = typed.host else { return }
+        guard let typed = typedLogins[id], typed.saves, let pattern = SitePattern(site: typed.url)?.text else { return }
         typedLogins[id]?.saves = false
-        var login = logins.first { $0.pattern == host } ?? SiteLogin(pattern: host, userName: "")
+        var login = logins.first { $0.pattern == pattern } ?? SiteLogin(pattern: pattern, userName: "")
         login.userName = typed.credential.userName
         guard (try? save(login, password: typed.credential.password)) != nil else { return }
         change(id) { $0.loginID = login.id }

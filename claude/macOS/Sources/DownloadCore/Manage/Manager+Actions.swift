@@ -198,10 +198,10 @@ extension DownloadManager {
     }
 }
 
-private extension RequestContext {
+extension RequestContext {
     /// Cookies stay with the site they came from.
-    func moved(from old: URL, to new: URL) -> RequestContext {
-        guard old.host?.lowercased() != new.host?.lowercased() || old.scheme != new.scheme || old.port != new.port else { return self }
+    public func moved(from old: URL, to new: URL) -> RequestContext {
+        guard !old.isSameSite(as: new) else { return self }
         var context = self
         context.cookies = nil
         return context
