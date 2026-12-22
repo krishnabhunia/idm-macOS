@@ -34,18 +34,24 @@ jobs:
         run: sw_vers && xcodebuild -version && swift --version
 
       - name: Build
+        id: build
         run: swift build --build-tests
 
       - name: Test
         run: swift test
 
+      # Runs even when a test failed, so one run shows every problem. The check still fails.
       - name: Build the app
+        id: app
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: scripts/build-app.sh
 
       - name: Check the signature
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: codesign --verify --strict --deep --verbose=2 "$APP"
 
       - name: Start the app and check that it stays open
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
           open "$APP"
           sleep 8
@@ -55,9 +61,11 @@ jobs:
           kill "$pid"
 
       - name: Zip the app
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: ditto -c -k --keepParent "$APP" "build/Mac Internet Files Download Manager.zip"
 
       - name: Upload the app
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         uses: actions/upload-artifact@v5
         with:
           name: mac-internet-files-download-manager

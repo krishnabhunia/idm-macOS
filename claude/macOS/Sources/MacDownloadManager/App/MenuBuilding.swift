@@ -16,6 +16,7 @@ private final class MenuAction: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool { isEnabled() }
 }
 
+@MainActor
 extension NSMenu {
     /// Adds an item that runs `run`. `isEnabled` is asked each time the menu opens.
     @discardableResult
