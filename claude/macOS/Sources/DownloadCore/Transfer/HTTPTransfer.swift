@@ -12,6 +12,7 @@ public final class HTTPTransfer: Transferring {
         /// Doubles after every try.
         var firstWait = Duration.milliseconds(500)
         var freeSpace: @Sendable (URL) -> Int64? = PartFile.freeSpace
+        var sync: @Sendable (PartFile) throws -> Void = { try $0.sync() }
     }
 
     private let limiter: any SpeedLimiting

@@ -40,6 +40,10 @@ final class TestHTTPServer: @unchecked Sendable {
         var sendsLength = true
         /// Replaces the correct `Content-Range` of a 206.
         var contentRange: String?
+        /// Sends at most this many bytes of a range.
+        var longestPart: Int?
+        /// Says `*` in place of the size of the whole file.
+        var hidesTotal = false
         /// Status codes for the next requests, one each. 0 means a normal answer.
         var statuses: [Int] = []
         /// Returns a status to refuse a request with, or nil to answer it.
@@ -204,8 +208,8 @@ final class TestHTTPServer: @unchecked Sendable {
             return reply(status: 416, headers: headers, body: Data(), to: client, options: resource)
         }
         let last = request["range"].flatMap { Int($0.split(separator: "-", omittingEmptySubsequences: false).last ?? "") } ?? total
-        let end = min(last, total - 1)
-        headers["Content-Range"] = resource.contentRange ?? "bytes \(start)-\(end)/\(total)"
+        let end = min(last, total - 1, resource.longestPart.map { start + $0 - 1 } ?? .max)
+        headers["Content-Range"] = resource.contentRange ?? "bytes \(start)-\(end)/\(resource.hidesTotal ? "*" : "\(total)")"
         return reply(status: 206, headers: headers, body: resource.body[(resource.body.startIndex + start)...(resource.body.startIndex + end)],
                      to: client, options: resource, drop: drop)
     }

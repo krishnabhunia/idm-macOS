@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import DownloadCore
 
@@ -47,8 +48,10 @@ private func randomBody(_ count: Int, seed: UInt64 = 1) -> Data {
 
     /// A new one each time, as after a restart of the app.
     private func transfer(limiter: any SpeedLimiting = SpeedLimiter(), tries: Int = 5,
-                          freeSpace: @escaping @Sendable (URL) -> Int64? = PartFile.freeSpace) -> HTTPTransfer {
-        HTTPTransfer(limiter: limiter, tuning: .init(smallestSegment: 100_000, tries: tries, firstWait: .milliseconds(10), freeSpace: freeSpace))
+                          freeSpace: @escaping @Sendable (URL) -> Int64? = PartFile.freeSpace,
+                          sync: @escaping @Sendable (PartFile) throws -> Void = { try $0.sync() }) -> HTTPTransfer {
+        HTTPTransfer(limiter: limiter, tuning: .init(smallestSegment: 100_000, tries: tries, firstWait: .milliseconds(10), freeSpace: freeSpace,
+                                                     sync: sync))
     }
 
     private func request(_ path: String = "/file.zip", connections: Int = 4, checkpoint: TransferCheckpoint? = nil,
@@ -284,6 +287,37 @@ private func randomBody(_ count: Int, seed: UInt64 = 1) -> Data {
         #expect(try written() == part)
     }
 
+    @Test(arguments: [("W/\"v0\"", "W/\"v1\""), ("\"v0\"", "W/\"v1\""), ("W/\"v0\"", "\"v1\"")])
+    func aWeakETagAlsoShowsAChange(before: String, after: String) async throws {
+        var resource = TestHTTPServer.Resource(randomBody(megabyte))
+        resource.etag = before
+        resource.ignoresIfRange = true
+        resource.bytesPerSecond = megabyte / 4
+        server["/file.zip"] = resource
+        let checkpoint = try await pause(request(), after: Int64(megabyte / 3))
+        let part = try written()
+        resource.body = randomBody(megabyte, seed: 2)
+        resource.etag = after
+        resource.bytesPerSecond = nil
+        server["/file.zip"] = resource
+        await #expect(throws: DownloadFailure.fileChanged(newSize: Int64(megabyte))) {
+            try await self.transfer().run(self.request(checkpoint: checkpoint), onEvent: { _ in })
+        }
+        #expect(try written() == part)
+    }
+
+    @Test func theSameWeakETagIsNoChange() async throws {
+        let body = randomBody(megabyte)
+        var resource = TestHTTPServer.Resource(body)
+        resource.etag = "W/\"v0\""
+        resource.bytesPerSecond = megabyte / 4
+        server["/file.zip"] = resource
+        let checkpoint = try await pause(request(), after: Int64(megabyte / 3))
+        server["/file.zip"]?.bytesPerSecond = nil
+        _ = try await transfer().run(request(checkpoint: checkpoint), onEvent: { _ in })
+        #expect(try written() == body)
+    }
+
     @Test func anExpiredURLKeepsTheData() async throws {
         let body = randomBody(megabyte)
         let checkpoint = try await pausedDownload(of: body)
@@ -352,11 +386,63 @@ private func randomBody(_ count: Int, seed: UInt64 = 1) -> Data {
         #expect(try written() == body)
         #expect(recorder.progress.map(\.received) == recorder.progress.map(\.received).sorted())
 
-        // Without an ETag or a date there is no proof that it is the same file.
+        // Without an ETag or a date nothing shows that it is the same file, and nothing shows that it is another one.
+        // The caller may start again from zero.
         resource.etag = nil
         resource.drops = [250_000]
         server["/file.zip"] = resource
-        await #expect(throws: DownloadFailure.fileChanged(newSize: nil)) { try await self.transfer().run(self.request(), onEvent: { _ in }) }
+        await #expect(throws: DownloadFailure.noConnection) { try await self.transfer().run(self.request(), onEvent: { _ in }) }
+        _ = try await transfer().run(request(), onEvent: { _ in })
+        #expect(try written() == body)
+    }
+
+    @Test func withoutRangesARealChangeIsStillReported() async throws {
+        var resource = TestHTTPServer.Resource(randomBody(400_000))
+        resource.acceptsRanges = false
+        resource.drops = [250_000]
+        resource.bytesPerSecond = megabyte
+        server["/file.zip"] = resource
+        let server = server
+        resource.body = randomBody(300_000, seed: 2)
+        resource.drops = []
+        let changed = resource
+        await #expect(throws: DownloadFailure.fileChanged(newSize: 300_000)) {
+            try await self.transfer().run(self.request()) { event in
+                if case .connected = event { server["/file.zip"] = changed }
+            }
+        }
+    }
+
+    // MARK: Unusual answers
+
+    @Test func aPartWithoutATotalIsNotTheWholeFile() async throws {
+        let body = randomBody(megabyte)
+        var resource = TestHTTPServer.Resource(body)
+        resource.longestPart = 300_000
+        resource.hidesTotal = true
+        server["/file.zip"] = resource
+        let result = try await transfer().probe(request())
+        #expect(result.totalBytes == Int64(megabyte) && !result.acceptsRanges)
+        let checkpoint = try await transfer().run(request(), onEvent: { _ in })
+        #expect(try written() == body)
+        #expect(checkpoint.totalBytes == Int64(megabyte) && !checkpoint.acceptsRanges)
+    }
+
+    @Test func shortPartsWithATotalAreAskedForOneAfterAnother() async throws {
+        let body = randomBody(megabyte)
+        server["/file.zip"] = .init(body)
+        server["/file.zip"]?.longestPart = 300_000
+        _ = try await transfer().run(request(connections: 1), onEvent: { _ in })
+        #expect(try written() == body)
+    }
+
+    @Test(arguments: ["bytes 0-9223372036854775806/9223372036854775807", "bytes 0-5/-9", "bytes 0-9223372036854775807/*"])
+    func sillySizesAreIgnored(range: String) async throws {
+        let body = randomBody(200_000)
+        server["/file.zip"] = .init(body)
+        server["/file.zip"]?.contentRange = range
+        _ = try await transfer(freeSpace: { _ in nil }).run(request(), onEvent: { _ in })
+        #expect(try written() == body)
     }
 
     @Test(arguments: [403, 429, 503], [1, 3]) func usesFewerConnectionsWhenTheServerWantsThat(status: Int, allowed: Int) async throws {
@@ -507,6 +593,39 @@ private func randomBody(_ count: Int, seed: UInt64 = 1) -> Data {
             _ = try await transfer().run(request(), onEvent: { _ in })
             Issue.record("Wrote into a folder")
         } catch DownloadFailure.cannotWrite {}
+    }
+
+    /// Otherwise the list of what is there could survive a power loss, but the data not.
+    @Test func dataReachesTheDiskBeforeItsCheckpoint() async throws {
+        let body = randomBody(3 * megabyte)
+        server["/file.zip"] = .init(body)
+        server["/file.zip"]?.bytesPerSecond = 500_000
+        let recorder = Recorder()
+        let partFile = partFile
+        let synced = Mutex<[Data]>([])
+        _ = try await transfer(sync: { file in
+            try file.sync()
+            let data = try Data(contentsOf: partFile)
+            synced.withLock { $0.append(data) }
+        }).run(request(), onEvent: recorder.add)
+        let disks = synced.withLock { $0 }
+        #expect(recorder.checkpoints.count >= 2)
+        #expect(recorder.checkpoints.count == disks.count)
+        for (checkpoint, disk) in zip(recorder.checkpoints, disks) {
+            for segment in checkpoint.segments {
+                let range = Int(segment.start)..<Int(segment.start + segment.received)
+                #expect(disk[range] == body[range])
+            }
+        }
+    }
+
+    @Test func aFailingDiskStoresNoCheckpoint() async throws {
+        server["/file.zip"] = .init(randomBody(megabyte))
+        let recorder = Recorder()
+        await #expect(throws: DownloadFailure.cannotWrite("Input/output error")) {
+            try await self.transfer(sync: { _ in throw DownloadFailure.cannotWrite("Input/output error") }).run(self.request(), onEvent: recorder.add)
+        }
+        #expect(recorder.checkpoints.isEmpty)
     }
 
     // MARK: Speed and progress

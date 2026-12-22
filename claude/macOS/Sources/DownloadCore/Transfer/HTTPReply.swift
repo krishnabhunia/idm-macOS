@@ -3,6 +3,23 @@ import Foundation
 import FoundationNetworking
 #endif
 
+extension Int64 {
+    /// One petabyte: more than any real file, and small enough that sums of sizes cannot overflow.
+    static let mostBytes: Int64 = 1 << 50
+
+    /// A size or position a server sends. Nil when it makes no sense.
+    init?(bytes text: some StringProtocol) {
+        guard let value = Int64(text), (0..<Self.mostBytes).contains(value) else { return nil }
+        self = value
+    }
+
+    /// A size worked out from numbers a server sends. Nil when it makes no sense.
+    init?(bytes value: Double) {
+        guard let value = Int64(exactly: value.rounded()), (0..<Self.mostBytes).contains(value) else { return nil }
+        self = value
+    }
+}
+
 /// `bytes 0-99/1234`, `bytes 0-99/*` or `bytes */1234`
 struct ContentRange: Equatable {
     var start: Int64?
@@ -13,10 +30,10 @@ struct ContentRange: Equatable {
     init?(_ header: String) {
         let parts = header.lowercased().split { $0 == " " || $0 == "/" }
         guard parts.count == 3, parts[0] == "bytes" else { return nil }
-        total = Int64(parts[2])
+        total = Int64(bytes: parts[2])
         guard total != nil || parts[2] == "*" else { return nil }
         if parts[1] == "*" { return }
-        let ends = parts[1].split(separator: "-").map { Int64($0) }
+        let ends = parts[1].split(separator: "-").map { Int64(bytes: $0) }
         guard ends.count == 2, let start = ends[0], let end = ends[1], start <= end, end < total ?? .max else { return nil }
         self.start = start
         self.end = end
@@ -43,7 +60,7 @@ struct HTTPReply {
         let encoding = header("Content-Encoding")?.lowercased() ?? "identity"
         // URLSession unpacks compressed answers, so their length and ranges say nothing about the file.
         if encoding == "identity" || encoding.isEmpty {
-            length = header("Content-Length").flatMap { Int64($0) }
+            length = header("Content-Length").flatMap { Int64(bytes: $0) }
             range = header("Content-Range").flatMap(ContentRange.init)
         }
         mimeType = header("Content-Type").map { $0.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased() }
@@ -57,8 +74,11 @@ struct HTTPReply {
     /// A 206 that holds the file from `position` on.
     func isPart(from position: Int64) -> Bool { status == 206 && range?.start == position }
     var isEmptyFile: Bool { (status == 416 && range?.total == 0) || (status == 200 && length == 0) }
-    /// The server refused the request, perhaps only because it asked for a range.
-    var mayDislikeRanges: Bool { [400, 403, 405, 406, 416, 501].contains(status) || (status == 206 && range?.start == nil) }
+    /// The server refused the request, perhaps only because it asked for a range, or sent a part without the size of the file:
+    /// then nothing tells whether that part is all of it.
+    var mayDislikeRanges: Bool {
+        [400, 403, 405, 406, 416, 501].contains(status) || (status == 206 && (range?.start == nil || range?.total == nil))
+    }
 
     var probe: ProbeResult {
         let isRanged = status == 206 && range?.start != nil

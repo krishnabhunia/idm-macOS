@@ -33,6 +33,16 @@ final class PartFile: Sendable {
         }
     }
 
+    /// Waits until everything written so far reaches the disk before anything that is written later. Without this, a list of
+    /// what the file holds could survive a power loss that the file itself does not.
+    func sync() throws {
+        #if canImport(Darwin)
+        // Much faster than a full flush, but not every disk can do it.
+        if fcntl(descriptor, F_BARRIERFSYNC) != -1 { return }
+        #endif
+        guard fsync(descriptor) == 0 else { throw Self.failure(errno, needed: 0, url) }
+    }
+
     static func length(of url: URL) -> Int64? {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
         return (attributes?[.size] as? NSNumber)?.int64Value

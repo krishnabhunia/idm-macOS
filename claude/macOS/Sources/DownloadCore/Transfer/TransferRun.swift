@@ -43,6 +43,7 @@ actor TransferRun {
     /// Where to ask next: the address after redirects, until it stops working.
     private var address: URL
     private var isConnected = false
+    private var hasLostData = false
     private var avoidsRanges = false
     /// Connections that have been used, by number.
     private var slots: [Int: Slot] = [:]
@@ -65,14 +66,27 @@ actor TransferRun {
         do {
             if !checkpoint.isComplete { try await fetch() }
             try finish()
+            onEvent(.progress(progress()))
+            try sendCheckpoint()
+            return checkpoint
         } catch {
-            if isConnected || checkpoint.receivedBytes > 0 { onEvent(.checkpoint(checkpoint)) }
+            if isConnected || checkpoint.receivedBytes > 0 { try? sendCheckpoint() }
             if Task.isCancelled { throw CancellationError() }
             throw HTTPSupport.failure(error)
         }
-        onEvent(.progress(progress()))
+    }
+
+    /// When the disk fails, no more are sent: the one before still counts only what is really there.
+    private func sendCheckpoint() throws {
+        guard !hasLostData else { return }
+        do {
+            if let file { try tuning.sync(file) }
+        } catch {
+            // The system reports such an error only once.
+            hasLostData = true
+            throw error
+        }
         onEvent(.checkpoint(checkpoint))
-        return checkpoint
     }
 
     /// The stored checkpoint, when it has something to keep and the bytes it counts are really there.
@@ -123,7 +137,7 @@ actor TransferRun {
         if checkpoint.receivedBytes == 0 { divide(by: count) }
         working = Set(0..<count)
         try await withThrowingTaskGroup(of: Bool.self) { group in
-            group.addTask { await self.report(); return false }
+            group.addTask { try await self.report(); return false }
             group.addTask { try await self.work(0, on: first, reading: stream); return true }
             for slot in 1..<count {
                 group.addTask {
@@ -194,6 +208,9 @@ actor TransferRun {
         switch failure {
         case .diskFull, .cannotWrite: throw failure
         case .fileChanged(let size?) where size != checkpoint.totalBytes: throw failure
+        // Without ranges, an ETag or a date, nobody can tell whether it is the same file. What is here cannot be continued,
+        // but the download can start again from zero like after any lost connection.
+        case .fileChanged(nil) where isConnected && !checkpoint.acceptsRanges: throw DownloadFailure.noConnection
         default: break
         }
         guard var state = slots[slot] else { return false }
@@ -269,6 +286,8 @@ actor TransferRun {
                 throw DownloadFailure.unexpectedReply("The server sent another part of the file than asked for.")
             }
             try checkIsSameFile(size: range.total, reply.validator)
+            // The end of this part could be taken for the end of the file.
+            guard range.total ?? checkpoint.totalBytes != nil else { throw DownloadFailure.fileChanged(newSize: nil) }
             stream = Stream(position: position, end: range.end)
             if !isConnected {
                 checkpoint.acceptsRanges = true
@@ -328,13 +347,16 @@ actor TransferRun {
         var isOther = false
         if let size, let total = checkpoint.totalBytes, size != total {
             isOther = true
-        } else if old.hasStrongETag, validator.hasStrongETag {
-            isOther = old.etag != validator.etag
-        } else if let before = old.lastModified, let now = validator.lastModified {
+        } else if let before = old.etag, let now = validator.etag, Self.withoutWeakMark(before) != Self.withoutWeakMark(now) {
+            // Equal weak ETags prove nothing, but different ones show a change.
+            isOther = true
+        } else if !(old.hasStrongETag && validator.hasStrongETag), let before = old.lastModified, let now = validator.lastModified {
             isOther = before != now
         }
         if isOther { throw DownloadFailure.fileChanged(newSize: size) }
     }
+
+    private static func withoutWeakMark(_ etag: String) -> Substring { etag.hasPrefix("W/") ? etag.dropFirst(2) : etag[...] }
 
     // MARK: Segments
 
@@ -438,11 +460,12 @@ actor TransferRun {
 
     // MARK: Progress
 
-    private func report() async {
+    private func report() async throws {
         var ticks = 0
         while !Task.isCancelled {
             onEvent(.progress(progress()))
-            if ticks % 4 == 3 { onEvent(.checkpoint(checkpoint)) }
+            // The first one soon, then every five seconds: each makes the disk write everything down.
+            if ticks % 20 == 3 { try sendCheckpoint() }
             ticks += 1
             try? await Task.sleep(for: .milliseconds(250))
         }

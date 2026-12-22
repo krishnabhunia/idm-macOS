@@ -64,7 +64,8 @@ public enum TransferEvent: Sendable {
     case connected(ProbeResult)
     /// At most about four times a second.
     case progress(TransferProgress)
-    /// Safe to store: every byte it counts has been written to `partFile`. Sent about once a second and before `run` returns or throws.
+    /// Safe to store: every byte it counts is in `partFile`, also after a power loss. Sent about every five seconds and before
+    /// `run` returns or throws.
     /// Only a new transfer that fails before the server answers sends none.
     case checkpoint(TransferCheckpoint)
 }
