@@ -281,9 +281,12 @@ import Testing
     }
     private func names(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
 
-    @Test(.enabled(if: Bench.hasSecondDisk)) func anotherFolderSolvesAFullStartupDisk() async throws {
+    @Test func anotherFolderSolvesAFullStartupDisk() async throws {
         let bench = Bench()
-        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        let disk = try SecondVolume()
+        defer { disk.remove() }
+        bench.system.secondDisk = disk.folder
+        let other = disk.folder.appendingPathComponent("manager-\(UUID())", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: other) }
         bench.system.freeOnSecondDisk = 5000
         let id = await fullDisk(bench)
@@ -306,9 +309,12 @@ import Testing
         #expect(names(other) == ["a.zip"], "the hidden folder is gone")
     }
 
-    @Test(.enabled(if: Bench.hasSecondDisk)) func aDiskThatIsFullTooKeepsThePart() async throws {
+    @Test func aDiskThatIsFullTooKeepsThePart() async throws {
         let bench = Bench()
-        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        let disk = try SecondVolume()
+        defer { disk.remove() }
+        bench.system.secondDisk = disk.folder
+        let other = disk.folder.appendingPathComponent("manager-\(UUID())", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: other) }
         bench.system.freeOnSecondDisk = 900
         let id = await fullDisk(bench)
@@ -326,9 +332,12 @@ import Testing
         await bench.until("deleted", { bench.manager.runs.isEmpty && names(other).isEmpty })
     }
 
-    @Test(.enabled(if: Bench.hasSecondDisk)) func aPartThatCannotMoveIsKept() async throws {
+    @Test func aPartThatCannotMoveIsKept() async throws {
         let bench = Bench()
-        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        let disk = try SecondVolume()
+        defer { disk.remove() }
+        bench.system.secondDisk = disk.folder
+        let other = disk.folder.appendingPathComponent("manager-\(UUID())", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: other) }
         bench.system.freeOnSecondDisk = 5000
         let id = await fullDisk(bench)
@@ -342,10 +351,13 @@ import Testing
         #expect(bench.manager.item(id)?.receivedBytes == 400)
     }
 
-    @Test(.enabled(if: Bench.hasSecondDisk)) func aMissingDiskDoesNotStartFromZero() async throws {
+    @Test func aMissingDiskDoesNotStartFromZero() async throws {
         let bench = Bench()
-        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
-        let away = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        let disk = try SecondVolume()
+        defer { disk.remove() }
+        bench.system.secondDisk = disk.folder
+        let other = disk.folder.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        let away = disk.folder.appendingPathComponent("manager-\(UUID())", isDirectory: true)
         defer { for folder in [other, away] { try? FileManager.default.removeItem(at: folder) } }
         bench.system.freeOnSecondDisk = 5000
         let id = await fullDisk(bench)
@@ -364,9 +376,12 @@ import Testing
         #expect(bench.transfer.runs[2].checkpoint?.receivedBytes == 400)
     }
 
-    @Test(.enabled(if: Bench.hasSecondDisk)) func onlyAFullStartupDiskMovesThePart() async throws {
+    @Test func onlyAFullStartupDiskMovesThePart() async throws {
         let bench = Bench()
-        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        let disk = try SecondVolume()
+        defer { disk.remove() }
+        bench.system.secondDisk = disk.folder
+        let other = disk.folder.appendingPathComponent("manager-\(UUID())", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: other) }
         let id = await fullDisk(bench)
         bench.system.free = 5000

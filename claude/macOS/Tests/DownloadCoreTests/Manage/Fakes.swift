@@ -169,7 +169,8 @@ final class FakeSystem: SystemServices {
     struct Refused: Error {}
     var isAwake = false, refuses = false
     var free: Int64? = 1_000_000_000
-    /// For folders on the second disk of `Bench.secondDisk`, when that is not the same.
+    var secondDisk: URL?
+    /// When it is not the same as `free`.
     var freeOnSecondDisk: Int64?
     var actions: [String] = []
     var trashed: [String] = [], opened: [String] = [], marked: [String] = []
@@ -184,7 +185,7 @@ final class FakeSystem: SystemServices {
         try FileManager.default.removeItem(at: file)
     }
     func open(_ file: URL) { opened.append(file.lastPathComponent) }
-    func freeSpace(at folder: URL) -> Int64? { folder.path.hasPrefix(Bench.secondDisk.path) ? freeOnSecondDisk ?? free : free }
+    func freeSpace(at folder: URL) -> Int64? { secondDisk.map { folder.path.hasPrefix($0.path) } == true ? freeOnSecondDisk ?? free : free }
 }
 
 final class Clock: @unchecked Sendable { // Guarded by `lock`.
@@ -210,12 +211,6 @@ final class Bench {
     let calendar: Calendar
     private(set) var manager: DownloadManager
     private(set) var events: [ManagerEvent] = []
-
-    /// Linux has a second volume in memory. A Mac has none to count on.
-    nonisolated static let secondDisk = URL(fileURLWithPath: "/dev/shm", isDirectory: true)
-    nonisolated static var hasSecondDisk: Bool {
-        FileMover.volume(of: secondDisk) ?? 0 != FileMover.volume(of: FileManager.default.temporaryDirectory)
-    }
 
     var downloads: URL { folder.appendingPathComponent("Downloads", isDirectory: true) }
 

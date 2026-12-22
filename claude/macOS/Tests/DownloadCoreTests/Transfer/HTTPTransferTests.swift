@@ -81,7 +81,8 @@ private func randomBody(_ count: Int, seed: UInt64 = 1) -> Data {
     private func pausedDownload(of body: Data) async throws -> TransferCheckpoint {
         var resource = TestHTTPServer.Resource(body)
         resource.etag = "\"one\""
-        resource.bytesPerSecond = body.count / 4
+        // Slow enough to pause it in time on a busy Mac.
+        resource.bytesPerSecond = body.count / 12
         server["/file.zip"] = resource
         let checkpoint = try await pause(request(), after: Int64(body.count / 3))
         server["/file.zip"]?.bytesPerSecond = nil
