@@ -35,12 +35,13 @@ enum Format {
     /// "6.2 GB", "about 1.9 GB", "Unknown"
     static func size(_ bytes: Int64?, isEstimate: Bool = false) -> String {
         guard let bytes else { return "Unknown" }
-        return (isEstimate ? "about " : "") + bytes.formatted(.byteCount(style: .file))
+        return (isEstimate ? "about " : "") + bytes.formatted(.byteCount(style: .file, spellsOutZero: false))
     }
 
     /// "11.8 MB/s"
     static func speed(_ bytesPerSecond: Double) -> String {
-        Int64(max(0, bytesPerSecond)).formatted(.byteCount(style: .file, spellsOutZero: false)) + "/s"
+        let bytes = bytesPerSecond.isFinite ? Int64(max(0, bytesPerSecond)) : 0
+        return (bytes == 0 ? "0 MB" : bytes.formatted(.byteCount(style: .file))) + "/s"
     }
 
     /// "3 min 9 s", "2 h 5 min"
