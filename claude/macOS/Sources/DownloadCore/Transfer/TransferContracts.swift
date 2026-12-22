@@ -8,7 +8,7 @@ public struct TransferRequest: Sendable {
     public var context: RequestContext
     public var credential: Credential?
     public var connections: Int
-    /// Non-nil to continue an earlier transfer.
+    /// Non-nil to continue an earlier transfer. Nil starts from zero and replaces what `partFile` holds.
     public var checkpoint: TransferCheckpoint?
     public var proxy: ProxySettings
     public var proxyPassword: String?
@@ -52,6 +52,7 @@ public struct TransferProgress: Hashable, Sendable {
     public var received: Int64
     public var total: Int64?
     public var bytesPerSecond: Double
+    /// Without connections the server refused: one entry can mean that it allows no more.
     public var connections: [ConnectionProgress]
     public init(received: Int64, total: Int64?, bytesPerSecond: Double = 0, connections: [ConnectionProgress] = []) {
         self.received = received; self.total = total; self.bytesPerSecond = bytesPerSecond; self.connections = connections
@@ -64,6 +65,7 @@ public enum TransferEvent: Sendable {
     /// At most about four times a second.
     case progress(TransferProgress)
     /// Safe to store: every byte it counts has been written to `partFile`. Sent about once a second and before `run` returns or throws.
+    /// Only a new transfer that fails before the server answers sends none.
     case checkpoint(TransferCheckpoint)
 }
 

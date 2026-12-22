@@ -60,7 +60,8 @@ public enum HTTPSupport {
         if let failure = error as? DownloadFailure { return failure }
         guard let error = error as? URLError else { return .other(error.localizedDescription) }
         switch error.code {
-        case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .dataNotAllowed: return .noConnection
+        // Foundation on Linux says `.unknown` when a connection breaks off.
+        case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .dataNotAllowed, .unknown: return .noConnection
         case .timedOut: return .timedOut
         case .cannotFindHost, .dnsLookupFailed: return .hostNotFound
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
