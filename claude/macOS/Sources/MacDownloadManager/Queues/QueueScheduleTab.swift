@@ -44,6 +44,9 @@ struct QueueScheduleTab: View {
                     ForEach(FinishAction.allCases, id: \.self) { Text($0.queueTitle).tag($0) }
                 }
                 .labelsHidden().frame(width: 190)
+                .onChange(of: queue.whenDone) { _, action in
+                    if action == .shutDown { MacSystemServices.askToAllowShutDown() }
+                }
             }
             if queue.whenDone != .nothing { Hint("Waits until downloads in other queues have finished too.") }
         }

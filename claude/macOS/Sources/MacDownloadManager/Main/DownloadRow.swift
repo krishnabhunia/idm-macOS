@@ -44,13 +44,14 @@ struct DownloadRow: Identifiable, Equatable, Sendable {
 
     static func status(of item: DownloadItem, queue: DownloadQueue?) -> Status {
         switch item.state {
-        case .notStarted, .waiting:
+        // A queue also starts its paused files.
+        case .notStarted, .waiting, .paused:
             if let queue, !queue.isRunning, let start = queue.schedule.startsAt { return .plain("Starts \(start.text)") }
+            if item.state == .paused { return .plain(item.fraction.map { "Paused, \(Int($0 * 100))%" } ?? "Paused") }
             return .plain(item.state == .waiting ? "Waiting" : "Not started")
         case .connecting: return .plain("Connecting…")
         case .downloading: return .downloading
         case .joining: return .plain("Joining video and audio")
-        case .paused: return .plain(item.fraction.map { "Paused, \(Int($0 * 100))%" } ?? "Paused")
         case .retrying(let attempt, let limit, _, _): return .plain("Trying again, \(attempt) of \(limit)")
         case .urlExpired: return .problem("URL expired")
         case .failed(let failure): return .problem("Failed: \(Format.failure(failure))")

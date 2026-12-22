@@ -23,7 +23,7 @@ private struct FileInfoForm: View {
     @State private var typedPath: String?
     @State private var folder: URL?
     @State private var name: String?
-    @State private var remembersFolder = true
+    @State private var pickedRemembersFolder: Bool?
     @State private var note: String?
     /// The user pressed a button that decides about the download, so closing the window must not throw it away.
     @State private var isDecided = false
@@ -35,6 +35,9 @@ private struct FileInfoForm: View {
         let folder = folder ?? pending.folder
         if let typedPath { return DialogText.destination(typedPath, in: folder) }
         return (folder, name ?? pending.fileName)
+    }
+    private var remembersFolder: Bool {
+        pickedRemembersFolder ?? DialogText.remembersFolder(pending, of: manager.category(pending.categoryID))
     }
     /// The user typed another address: it has to be checked before anything can start.
     private var hasNewURL: Bool { editedURL != nil && editedURL != pending.url.absoluteString }
@@ -62,7 +65,10 @@ private struct FileInfoForm: View {
                 }
                 .accessibilityLabel("Choose folder")
             }
-            if let category { Toggle("Remember this folder for \(category.name)", isOn: $remembersFolder) }
+            if let category {
+                Toggle("Remember this folder for \(category.name)",
+                       isOn: Binding(get: { remembersFolder }, set: { pickedRemembersFolder = $0 }))
+            }
             LabeledField("Description") {
                 TextField("", text: Binding(get: { note ?? pending.note }, set: { note = $0 }))
             }
@@ -141,9 +147,7 @@ private struct FileInfoForm: View {
     }
 
     /// The queue picked last time may have been deleted since.
-    private var queueForLater: UUID? {
-        manager.settings.queueForLater.map { manager.queue($0) == nil ? DownloadQueue.mainID : $0 }
-    }
+    private var queueForLater: UUID? { manager.settings.queueForLater.flatMap { manager.queue($0)?.id } }
 
     private func pick(_ id: UUID?) {
         guard let category = manager.category(id) else { return }

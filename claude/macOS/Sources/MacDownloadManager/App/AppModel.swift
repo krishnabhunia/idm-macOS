@@ -23,6 +23,8 @@ final class AppModel {
 
     /// Download whose status window should open on its "Speed limit" tab. That window reads it once, then clears it.
     var statusTabRequest: UUID?
+    /// Queue whose schedule the scheduler should show. It reads it once, then clears it.
+    var schedulerRequest: UUID?
 
     init(manager: DownloadManager, browsers: BrowserConnections) {
         self.manager = manager

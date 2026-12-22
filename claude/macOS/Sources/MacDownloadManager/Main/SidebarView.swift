@@ -79,8 +79,7 @@ struct SidebarView: View {
         Button("Start now") { model.manager.startQueue(queue.id) }.disabled(queue.isRunning)
         Button("Stop") { model.manager.stopQueue(queue.id) }.disabled(!queue.isRunning)
         Button("Edit schedule…") {
-            // The scheduler shows the queue that is chosen here.
-            model.sidebar = .queue(queue.id)
+            model.schedulerRequest = queue.id
             model.open(.scheduler)
         }
         Divider()

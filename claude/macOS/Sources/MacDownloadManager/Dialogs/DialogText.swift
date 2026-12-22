@@ -64,9 +64,15 @@ enum DialogText {
         return (title, detail.joined(separator: " "))
     }
 
-    /// "Night queue, starts 01:00"
+    /// The folder of a file that is replaced says nothing about where the rest of its category should go.
+    static func remembersFolder(_ pending: PendingDownload, of category: DownloadCategory?) -> Bool {
+        category == nil || category?.folder == pending.folder
+    }
+
+    /// "Night queue, starts 01:00", or "Main queue, running now", where a file does not wait.
     static func queueChoice(_ queue: DownloadQueue) -> String {
-        queue.schedule.startsAt.map { "\(queue.name), starts \($0.text)" } ?? queue.name
+        if queue.isRunning { return "\(queue.name), running now" }
+        return queue.schedule.startsAt.map { "\(queue.name), starts \($0.text)" } ?? queue.name
     }
 
     static func duplicate(_ item: DownloadItem, now: Date = Date(), calendar: Calendar = .current) -> String {

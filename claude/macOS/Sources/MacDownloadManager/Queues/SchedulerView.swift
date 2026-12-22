@@ -37,6 +37,13 @@ struct SchedulerView: View {
         .onChange(of: model.manager.queues.map(\.id)) { old, new in
             if let added = new.first(where: { !old.contains($0) }) { picked = added }
         }
+        .onChange(of: model.schedulerRequest, initial: true) {
+            // "Edit schedule…" in the main window asks for this queue.
+            guard let id = model.schedulerRequest else { return }
+            picked = id
+            tab = .schedule
+            model.schedulerRequest = nil
+        }
         .sheet(item: $toDelete) { question in
             ConfirmSheet(title: "Delete \(question.queue.name)?", message: question.message, deleteTitle: "Delete queue") {
                 model.manager.deleteQueue(question.id)
