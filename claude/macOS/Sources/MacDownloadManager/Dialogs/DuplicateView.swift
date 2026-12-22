@@ -28,7 +28,7 @@ struct DuplicateView: View {
                 Picker("The new download", selection: Binding(get: { choice }, set: { picked = $0 })) {
                     Text(verbatim: "Keep both, save as \(newName(for: question.pending))").tag(DuplicateChoice.keepBoth)
                     Text("Replace the existing file").tag(DuplicateChoice.replace)
-                    if existing.state.isFinished { Text("Open the file I already have").tag(DuplicateChoice.openExisting) }
+                    if existing.hasFile { Text("Open the file I already have").tag(DuplicateChoice.openExisting) }
                 }
                 .pickerStyle(.radioGroup).labelsHidden()
                 Toggle("Always do this", isOn: $always)
@@ -49,7 +49,7 @@ struct DuplicateView: View {
 
     private func suggested(_ existing: DownloadItem) -> DuplicateChoice {
         let choice = manager.settings.duplicateChoice ?? .keepBoth
-        return choice == .openExisting && !existing.state.isFinished ? .keepBoth : choice
+        return choice == .openExisting && !existing.hasFile ? .keepBoth : choice
     }
 
     private func newName(for pending: PendingDownload) -> String {

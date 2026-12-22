@@ -253,7 +253,7 @@ private struct DownloadMenu: View {
             Button("Resume") { model.resumeFiles(ids) }.keyboardShortcut(.space, modifiers: []).disabled(!canResume)
         }
         if items.count == 1 {
-            Button("Refresh URL…") { model.open(.urlExpired(items[0].id)) }.disabled(items[0].state.isFinished)
+            Button("Refresh URL…") { model.open(.urlExpired(items[0].id)) }.disabled(!items[0].canRefreshURL)
             Button("Restart from the beginning…") { model.open(.confirmRestart(items[0].id)) }.disabled(items[0].state.isFinished)
         }
     }

@@ -27,7 +27,7 @@ extension AppModel {
     }
 
     func openFile(_ item: DownloadItem) {
-        if FileManager.default.fileExists(atPath: item.fileURL.path(percentEncoded: false)) {
+        if item.hasFile {
             NSWorkspace.shared.open(item.fileURL)
         } else {
             showInFinder([item])
@@ -92,6 +92,14 @@ extension AppModel {
 
     /// Files a queue still has to download.
     func fileCount(inQueue id: UUID) -> Int { manager.items.count(where: SidebarItem.queue(id).contains) }
+}
+
+extension DownloadItem {
+    /// Finished, and the file is still where it was saved.
+    var hasFile: Bool { state.isFinished && FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) }
+
+    /// A stream is described by its playlist, so one new URL can't continue it.
+    var canRefreshURL: Bool { !state.isFinished && media == nil }
 }
 
 extension DownloadState {

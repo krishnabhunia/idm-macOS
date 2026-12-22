@@ -45,6 +45,9 @@ struct URLExpiredView: View {
             // The browser delivered a new URL, or the download was continued in another window.
             .onChange(of: item.state.isActive) { _, isActive in if isActive { closePrompt() } }
         }
+        // While this window is open, the browser's next download of the same file continues this one.
+        .onAppear { model.manager.awaitsNewURL = id }
+        .onDisappear { if model.manager.awaitsNewURL == id { model.manager.awaitsNewURL = nil } }
     }
 
     private func step(_ number: Int, _ text: String) -> some View {

@@ -110,7 +110,7 @@ final class MainMenu {
         menu.addItem(.separator())
         add("Resume", when: { $0.contains(where: \.state.canBeResumed) }) { model, _ in model.resumeFiles(model.selection) }
         add("Pause", when: { $0.contains(where: \.state.canBePaused) }) { model, _ in model.pauseFiles(model.selection) }
-        add("Refresh URL…", when: unfinished) { $0.open(.urlExpired($1[0].id)) }
+        add("Refresh URL…", when: { $0.count == 1 && $0[0].canRefreshURL }) { $0.open(.urlExpired($1[0].id)) }
         add("Restart from the beginning…", when: unfinished) { $0.open(.confirmRestart($1[0].id)) }
         menu.addItem(.separator())
         add("Limit speed…", when: unfinished) { $0.limitSpeed($1[0].id) }
