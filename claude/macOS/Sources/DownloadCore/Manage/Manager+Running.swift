@@ -12,11 +12,14 @@ final class Run {
     /// The file is complete and on its way to its folder: too late to pause.
     var isMovingFile = false
     var bytesAtStart: Int64 = 0
+    /// Where its data is, also after the download was removed.
+    var partsFolder: URL
     var lastEvent: Date
     var ended: Task<Void, Never>?
 
-    init(startedAt: Date, cancel: @escaping @Sendable () -> Void) {
+    init(startedAt: Date, partsFolder: URL, cancel: @escaping @Sendable () -> Void) {
         self.lastEvent = startedAt
+        self.partsFolder = partsFolder
         self.cancel = cancel
     }
 }
@@ -65,6 +68,10 @@ extension DownloadManager {
             $0.lastTry = now
             if typedLogins[id]?.url.isSameSite(as: $0.url) != true { $0.loginID = logins.best(for: $0.url)?.id }
         }
+        if run?.isConnected == true, let failure = missingSpace(for: id) {
+            stopRun(id, .keepingData)
+            return failed(id, failure)
+        }
         // A download that was already being fetched while the user decided just goes on.
         if run == nil { startRun(id) }
         if failedTries[id] == nil, continuing.remove(id) == nil { emit(.started(id)) }
@@ -74,6 +81,8 @@ extension DownloadManager {
 
     private func startRun(_ id: UUID) {
         guard var item = item(id) else { return }
+        if let failure = missingDisk(of: item) { return launch(id) { _ in throw failure } }
+        if let folder = newPartsFolders[id] { return copyParts(of: item, to: folder) }
         if let media = item.media { return startMedia(item, media) }
         let hasPart = FileManager.default.fileExists(atPath: partFile(id).path)
         if !hasPart || (item.canResume == false && item.checkpoint?.isComplete != true) {
@@ -108,9 +117,11 @@ extension DownloadManager {
         }
     }
 
-    /// Runs the work away from the main actor and brings its events back in order.
-    private func launch(_ id: UUID, _ work: @escaping @Sendable (@escaping @Sendable (RunEvent) -> Void) async throws -> FetchedFile) {
-        try? FileManager.default.createDirectory(at: partsFolder, withIntermediateDirectories: true)
+    /// Runs the work away from the main actor and brings its events back in order. Without a file, `work` only moved the unfinished data.
+    func launch(_ id: UUID, movingTo newPartsFolder: URL? = nil,
+                _ work: @escaping @Sendable (@escaping @Sendable (RunEvent) -> Void) async throws -> FetchedFile?) {
+        let folder = partsFolder(of: id)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: folder == partsFolder)
         applyLimits(including: id)
         let (events, continuation) = AsyncStream.makeStream(of: RunEvent.self)
         let task = Task.detached { [limitsTask] in
@@ -119,19 +130,19 @@ extension DownloadManager {
             try Task.checkCancellation()
             return try await work { continuation.yield($0) }
         }
-        let run = Run(startedAt: now) { task.cancel() }
+        let run = Run(startedAt: now, partsFolder: folder) { task.cancel() }
         run.bytesAtStart = item(id)?.receivedBytes ?? 0
         runs[id] = run
         run.ended = Task { [weak self] in
             for await event in events { self?.handle(event, of: id, run) }
-            await self?.ended(id, run, await task.result)
+            await self?.ended(id, run, await task.result, movedTo: newPartsFolder)
         }
     }
 
     /// Stops the transfer, if there is one, and deletes its data when asked.
     func stopRun(_ id: UUID, _ how: Run.Stop) {
         guard let run = runs[id] else {
-            if how == .deletingData { deleteParts(id) }
+            if how == .deletingData { deleteParts(id, in: partsFolder(of: id)) }
             return
         }
         if run.stop != .deletingData { run.stop = how }
@@ -225,26 +236,15 @@ extension DownloadManager {
         }
     }
 
-    private func missingSpace(for id: UUID) -> DownloadFailure? {
-        guard let item = item(id), let total = item.totalBytes else { return nil }
-        func missing(_ needed: Int64, at folder: URL) -> DownloadFailure? {
-            guard let free = dependencies.system.freeSpace(at: folder), free < needed else { return nil }
-            return .diskFull(needed: needed, available: free)
-        }
-        if let failure = missing(total - item.receivedBytes, at: partsFolder) { return failure }
-        // The folder itself may not exist yet.
-        var folder = item.folder
-        while folder.pathComponents.count > 1, FileMover.volume(of: folder) == nil { folder.deleteLastPathComponent() }
-        return FileMover.volume(of: folder) == FileMover.volume(of: partsFolder) ? nil : missing(total, at: folder)
-    }
-
     // MARK: The end of a transfer
 
-    private func ended(_ id: UUID, _ run: Run, _ result: Result<FetchedFile, any Error>) async {
+    private func ended(_ id: UUID, _ run: Run, _ result: Result<FetchedFile?, any Error>, movedTo newPartsFolder: URL?) async {
         var failure: DownloadFailure?
         var target: URL?
         switch result {
-        case .success(let file):
+        case .success(nil):
+            if let newPartsFolder { await partsCopied(id, run, to: newPartsFolder) }
+        case .success(let file?):
             if let checkpoint = file.checkpoint, run.stop != .deletingData { keep(checkpoint, for: id) }
             guard run.stop == nil, item(id) != nil else { break }
             run.isMovingFile = true
@@ -258,7 +258,7 @@ extension DownloadManager {
         if run.stop == .deletingData {
             // Removed or restarted meanwhile, perhaps while the file was being moved.
             if let target { try? FileManager.default.removeItem(at: target) }
-            deleteParts(id)
+            deleteParts(id, in: run.partsFolder)
         } else if let target {
             finished(id, target)
         } else if let failure {
@@ -303,7 +303,8 @@ extension DownloadManager {
             $0.context.cookies = nil
             $0.queueID = nil
         }
-        deleteParts(id)
+        deleteParts(id, in: partsFolder(of: id))
+        change(id) { $0.partsFolder = nil }
         let tries = (failedTries[id] ?? 0) + 1
         forgetTries(id)
         replacements[id] = nil
@@ -394,21 +395,5 @@ extension DownloadManager {
         login.userName = typed.credential.userName
         guard (try? save(login, password: typed.credential.password)) != nil else { return }
         change(id) { $0.loginID = login.id }
-    }
-
-    // MARK: Files of unfinished downloads
-
-    var partsFolder: URL { dependencies.folder.appendingPathComponent("Parts", isDirectory: true) }
-    func partFile(_ id: UUID) -> URL { partsFolder.appendingPathComponent("\(id).part") }
-    private func workFolder(_ id: UUID) -> URL { partsFolder.appendingPathComponent("\(id)", isDirectory: true) }
-    private func mediaOutput(_ id: UUID) -> URL { partsFolder.appendingPathComponent("\(id)-joined") }
-
-    func deleteParts(_ id: UUID) { deleteParts { $0.hasPrefix(id.uuidString) } }
-
-    func deleteParts(where isUnwanted: (String) -> Bool) {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: partsFolder.path)) ?? []
-        for name in names where isUnwanted(name) {
-            try? FileManager.default.removeItem(at: partsFolder.appendingPathComponent(name))
-        }
     }
 }

@@ -24,8 +24,9 @@ extension DownloadManager {
 
     /// Deletes what was fetched and begins again, with a new URL when one is given.
     public func restart(_ id: UUID, with newURL: URL? = nil) {
-        guard item(id) != nil else { return }
+        guard let item = item(id) else { return }
         stopRun(id, .deletingData)
+        if missingDisk(of: item) != nil { change(id) { $0.partsFolder = nil } }
         forgetTries(id)
         if let newURL { setURL(newURL, of: id) }
         change(id) {
@@ -57,6 +58,7 @@ extension DownloadManager {
             progress[item.id] = nil
             typedLogins[item.id] = nil
             replacements[item.id] = nil
+            newPartsFolders[item.id] = nil
             guessedNames.remove(item.id)
         }
         items.removeAll { ids.contains($0.id) }
@@ -159,10 +161,11 @@ extension DownloadManager {
         changed()
     }
 
-    /// Used when the disk is full.
+    /// Used when the disk is full. Unfinished data on a full startup disk moves to the disk of `folder` at the next try.
     public func changeFolder(_ id: UUID, to folder: URL) throws {
         guard let item = item(id), !item.state.isFinished else { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        newPartsFolders[id] = newPartsFolder(for: item, in: folder)
         change(id) { $0.folder = folder }
         scheduleSave()
     }

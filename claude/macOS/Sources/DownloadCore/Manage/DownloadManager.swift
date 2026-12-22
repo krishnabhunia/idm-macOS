@@ -161,6 +161,8 @@ public final class DownloadManager {
     @ObservationIgnored var checks: [UUID: UUID] = [:]
     /// New download to the finished one it replaces. Saved, because the old file goes only when the new one is complete.
     @ObservationIgnored var replacements: [UUID: UUID] = [:]
+    /// Where unfinished data has to go before its download can run on, because the disk it is on is full.
+    @ObservationIgnored var newPartsFolders: [UUID: URL] = [:]
     @ObservationIgnored var mediaURLs: [UUID: URL] = [:]
     @ObservationIgnored var inspections: [URL: Task<FoundMedia?, Never>] = [:]
     @ObservationIgnored var queueRuns: [UUID: QueueRun] = [:]

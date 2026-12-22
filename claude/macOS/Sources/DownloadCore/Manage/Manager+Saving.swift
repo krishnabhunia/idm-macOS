@@ -44,8 +44,7 @@ extension DownloadManager {
         isLoading = true
         if let saved = await store.load(at: now) { restore(saved) }
         isLoading = false
-        let unfinished = Set(items.filter { !$0.state.isFinished }.map(\.id.uuidString))
-        deleteParts { !unfinished.contains(String($0.prefix(36))) }
+        clearLeftovers(keepsIn: nil)
         tick()
         changed()
     }
@@ -76,7 +75,7 @@ extension DownloadManager {
         }
     }
 
-    private var savedState: SavedState {
+    var savedState: SavedState {
         SavedState(savedAt: now, items: items, queues: queues, categories: categories, logins: logins, settings: settings,
                    replacements: replacements, missedQueues: missedQueues)
     }

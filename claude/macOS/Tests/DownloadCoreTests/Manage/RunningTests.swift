@@ -256,6 +256,128 @@ import Testing
         #expect(bench.state(id) == .finished)
     }
 
+    @Test func tooLittleSpaceIsAlsoFoundForAFileThatWasFetchedWhileAsking() async throws {
+        let bench = Bench(asks: true)
+        let pending = await bench.manager.propose(bench.url("a.zip"))
+        await bench.receive("a.zip", 300)
+        bench.system.free = 10
+        let id = try #require(await bench.manager.confirm(pending, start: .now))
+        #expect(bench.state(id) == .failed(.diskFull(needed: 700, available: 10)))
+        #expect(bench.events(of: id) == ["failed"])
+        await bench.until("stopped", { bench.manager.runs.isEmpty })
+        #expect(bench.manager.item(id)?.checkpoint?.receivedBytes == 300)
+        #expect(bench.partExists(id))
+    }
+
+    // MARK: Another disk
+
+    /// The startup disk has 310 bytes left when 400 of 1000 are there.
+    private func fullDisk(_ bench: Bench) async -> UUID {
+        let id = bench.add("a.zip")[0]
+        await bench.receive("a.zip", 400)
+        bench.system.free = 310
+        await bench.fail("a.zip", .diskFull(needed: 600, available: 310))
+        return id
+    }
+    private func names(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+
+    @Test(.enabled(if: Bench.hasSecondDisk)) func anotherFolderSolvesAFullStartupDisk() async throws {
+        let bench = Bench()
+        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        bench.system.freeOnSecondDisk = 5000
+        let id = await fullDisk(bench)
+        try bench.manager.changeFolder(id, to: other)
+        bench.manager.resume([id])
+        await bench.until("goes on", { bench.transfer.runs.count == 2 && bench.state(id) == .downloading })
+        let run = bench.transfer.runs[1]
+        #expect(run.checkpoint?.receivedBytes == 400)
+        #expect(run.partFile.path.hasPrefix(other.path + "/."), "hidden, next to where the file will be")
+        #expect(try Data(contentsOf: run.partFile).count == 400, "the part came along")
+        #expect(names(bench.manager.partsFolder).isEmpty)
+        #expect(bench.events(of: id) == ["started", "failed", "started"])
+
+        await bench.relaunch()
+        await bench.untilRunning("a.zip")
+        #expect(bench.transfer.runs[2].partFile == run.partFile)
+        #expect(bench.transfer.runs[2].checkpoint?.receivedBytes == 400)
+        await bench.finish("a.zip")
+        #expect(bench.state(id) == .finished)
+        #expect(names(other) == ["a.zip"], "the hidden folder is gone")
+    }
+
+    @Test(.enabled(if: Bench.hasSecondDisk)) func aDiskThatIsFullTooKeepsThePart() async throws {
+        let bench = Bench()
+        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        bench.system.freeOnSecondDisk = 900
+        let id = await fullDisk(bench)
+        try bench.manager.changeFolder(id, to: other)
+        bench.manager.resume([id])
+        await bench.until("failed again", { bench.state(id)?.isFailed == true && bench.manager.runs.isEmpty })
+        #expect(bench.state(id) == .failed(.diskFull(needed: 1000, available: 900)))
+        #expect(bench.partExists(id))
+        #expect(bench.manager.item(id)?.checkpoint?.receivedBytes == 400)
+        bench.system.freeOnSecondDisk = 5000
+        bench.manager.resume([id])
+        await bench.until("goes on", { bench.transfer.runs.count == 2 && bench.state(id) == .downloading })
+        #expect(bench.transfer.runs[1].checkpoint?.receivedBytes == 400)
+        bench.manager.remove([id], movesFilesToTrash: false)
+        await bench.until("deleted", { bench.manager.runs.isEmpty && names(other).isEmpty })
+    }
+
+    @Test(.enabled(if: Bench.hasSecondDisk)) func aPartThatCannotMoveIsKept() async throws {
+        let bench = Bench()
+        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        bench.system.freeOnSecondDisk = 5000
+        let id = await fullDisk(bench)
+        try bench.manager.changeFolder(id, to: other)
+        // A file where the hidden folder should be.
+        try Data().write(to: other.appendingPathComponent(DownloadManager.hiddenPartsName))
+        bench.manager.resume([id])
+        await bench.until("failed again", { bench.state(id)?.isFailed == true && bench.manager.runs.isEmpty })
+        guard case .failed(.cannotWrite) = bench.state(id) else { Issue.record("\(String(describing: bench.state(id)))"); return }
+        #expect(bench.partExists(id))
+        #expect(bench.manager.item(id)?.receivedBytes == 400)
+    }
+
+    @Test(.enabled(if: Bench.hasSecondDisk)) func aMissingDiskDoesNotStartFromZero() async throws {
+        let bench = Bench()
+        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        let away = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        defer { for folder in [other, away] { try? FileManager.default.removeItem(at: folder) } }
+        bench.system.freeOnSecondDisk = 5000
+        let id = await fullDisk(bench)
+        try bench.manager.changeFolder(id, to: other)
+        bench.manager.resume([id])
+        await bench.until("goes on", { bench.transfer.runs.count == 2 && bench.state(id) == .downloading })
+        bench.manager.pause([id])
+        await bench.until("stopped", { bench.manager.runs.isEmpty })
+        try FileManager.default.moveItem(at: other, to: away)
+        bench.manager.resume([id])
+        await bench.until("failed", { bench.state(id)?.isFailed == true && bench.manager.runs.isEmpty })
+        #expect(bench.manager.item(id)?.checkpoint?.receivedBytes == 400)
+        try FileManager.default.moveItem(at: away, to: other)
+        bench.manager.resume([id])
+        await bench.untilRunning("a.zip")
+        #expect(bench.transfer.runs[2].checkpoint?.receivedBytes == 400)
+    }
+
+    @Test(.enabled(if: Bench.hasSecondDisk)) func onlyAFullStartupDiskMovesThePart() async throws {
+        let bench = Bench()
+        let other = Bench.secondDisk.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        let id = await fullDisk(bench)
+        bench.system.free = 5000
+        try bench.manager.changeFolder(id, to: other)
+        bench.manager.resume([id])
+        await bench.until("goes on", { bench.transfer.runs.count == 2 && bench.state(id) == .downloading })
+        #expect(bench.transfer.runs[1].partFile == bench.transfer.runs[0].partFile)
+        await bench.finish("a.zip")
+        #expect(names(other) == ["a.zip"])
+    }
+
     // MARK: Streams
 
     private func addStream(_ bench: Bench, title: String = "Lecture 8: v1.2") async throws -> UUID {

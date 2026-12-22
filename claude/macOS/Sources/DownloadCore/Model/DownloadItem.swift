@@ -184,6 +184,8 @@ public struct DownloadItem: Codable, Hashable, Sendable, Identifiable {
     public var media: MediaPlan?
     /// The site login used, if any. The password itself stays in Keychain.
     public var loginID: UUID?
+    /// Where its unfinished data is kept. Nil means the app's own folder; another one is used when that disk is full.
+    public var partsFolder: URL?
 
     public init(id: UUID = UUID(), url: URL, fileName: String, folder: URL, categoryID: UUID? = nil, note: String = "",
                 state: DownloadState = .notStarted, totalBytes: Int64? = nil, sizeIsEstimate: Bool = false,
