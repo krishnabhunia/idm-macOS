@@ -68,8 +68,9 @@ struct ProtocolTests {
         precondition((try? safari.submit(message)) == nil)
         let link = try safari.submit(decode(url, "Safari"))
         precondition(safari.pending(excluding: []).count == 1)
-        precondition(link.resolve(accepted: false))
-        precondition(!link.wait())
+        safari.endSession()
+        precondition(!link.isPending && !link.wait())
+        precondition((try? safari.submit(decode(url, "Safari"))) == nil)
         print("Passed browser validation, opt-in, folder permissions, concurrent decisions and Safari isolation.")
     }
 }

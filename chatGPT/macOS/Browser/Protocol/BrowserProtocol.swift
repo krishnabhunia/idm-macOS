@@ -175,6 +175,13 @@ public struct BrowserMailbox: Sendable {
         }
     }
 
+    /// Safari cannot launch a closed app. Remove its heartbeat immediately,
+    /// but keep desktop host preferences for the next launch.
+    public func endSession() {
+        if safari { announce { _ in false } }
+        for incoming in pending(excluding: []) { incoming.resolve(accepted: false) }
+    }
+
     public func submit(_ message: BrowserMessage) throws -> Incoming {
         guard message.valid, (message.browser == "Safari") == safari else {
             throw CocoaError(.fileReadCorruptFile)

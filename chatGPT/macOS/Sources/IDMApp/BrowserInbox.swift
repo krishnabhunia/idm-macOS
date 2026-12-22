@@ -90,5 +90,6 @@ final class BrowserInbox {
         task = nil
         for request in open.values { request.resolve(accepted: false) }
         open.removeAll()
+        mailboxes.forEach { $0.endSession() }
     }
 }
