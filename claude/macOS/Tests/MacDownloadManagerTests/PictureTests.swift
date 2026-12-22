@@ -27,7 +27,7 @@ struct PictureTests {
         let model = Samples.model()
         for (name, prompt) in Self.prompts {
             let windows = WindowManager(model: model)
-            NSApp.appearance = look.appearance
+            NSApplication.shared.appearance = look.appearance
             windows.open(prompt)
             let window = try #require(NSApp.windows.last { $0 is PromptWindow && $0.isVisible }, "\(name)")
             try await Pictures.save(window, as: name, look)
@@ -38,7 +38,7 @@ struct PictureTests {
     }
 
     private func draw(_ model: AppModel, as name: String, _ look: Pictures.Look) async throws {
-        NSApp.appearance = look.appearance
+        NSApplication.shared.appearance = look.appearance
         let controller = MainWindowController(model: model)
         let window = try #require(controller.window)
         window.setFrameAutosaveName("")

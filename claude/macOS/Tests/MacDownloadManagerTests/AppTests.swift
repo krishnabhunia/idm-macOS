@@ -82,7 +82,7 @@ private final class Counter { var value = 0 }
         let prompt = Prompt.confirmRemove([Samples.dataset])
         windows.open(prompt)
         windows.open(prompt)
-        let open = NSApp.windows.filter { $0 is PromptWindow && $0.isVisible }
+        let open = NSApp.windows.filter { $0 is PromptWindow && $0.isVisible && !before.contains(ObjectIdentifier($0)) }
         #expect(open.count == 1)
         #expect(windows.isShowing(prompt))
         let window = try #require(open.first)
@@ -141,3 +141,5 @@ private final class Counter { var value = 0 }
         #expect(try store.password(for: id) == nil)
     }
 }
+        // Other tests may have windows of their own.
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
