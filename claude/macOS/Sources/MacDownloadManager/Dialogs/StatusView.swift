@@ -304,20 +304,23 @@ private struct DownloadFinishedTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Toggle("Show the finished window", isOn: option(\.showWindow))
-            Toggle("Show a notification", isOn: option(\.notify))
-            Toggle("Play a sound", isOn: option(\.playSound))
-            Toggle("Open the file", isOn: option(\.openFile))
+            Toggle("Show the finished window", isOn: option(\.showWindow, usual: \.showsFinishedWindow))
+            Toggle("Show a notification", isOn: option(\.notify, usual: \.notifiesWhenFinished))
+            Toggle("Play a sound", isOn: option(\.playSound, usual: \.playsSound))
+            Toggle("Open the file", isOn: Binding(get: { item.completion.openFile }, set: { set(\.openFile, to: $0) }))
         }
         Hint("To sleep or shut down the Mac after all downloads, use the bar at the bottom of the main window.")
     }
 
-    private func option(_ option: WritableKeyPath<CompletionOptions, Bool> & Sendable) -> Binding<Bool> {
-        let manager = model.manager
-        return Binding(get: { item.completion[keyPath: option] }, set: {
-            var completion = item.completion
-            completion[keyPath: option] = $0
-            manager.setCompletion(completion, for: item.id)
-        })
+    /// Follows Settings until it is changed for this download.
+    private func option(_ option: WritableKeyPath<CompletionOptions, Bool?> & Sendable,
+                        usual: KeyPath<AppSettings, Bool> & Sendable) -> Binding<Bool> {
+        Binding(get: { item.completion[keyPath: option] ?? model.manager.settings[keyPath: usual] }, set: { set(option, to: $0) })
+    }
+
+    private func set<Value>(_ option: WritableKeyPath<CompletionOptions, Value>, to value: Value) {
+        var completion = item.completion
+        completion[keyPath: option] = value
+        model.manager.setCompletion(completion, for: item.id)
     }
 }

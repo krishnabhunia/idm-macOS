@@ -45,6 +45,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         Self.post("This URL has expired", item, "Open the page it came from to continue.")
     }
 
+    func cannotResume(_ item: DownloadItem) {
+        Self.post("Can’t resume this file", item, "The file on the server has changed.")
+    }
+
     func playSound() { NSSound(named: "Glass")?.play() }
 
     /// `UNUserNotificationCenter` stops the program when it runs outside an app, as in the tests.

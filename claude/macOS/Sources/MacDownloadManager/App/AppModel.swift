@@ -42,10 +42,10 @@ final class AppModel {
         if manager.bytesLostByPausing(ids) > 0 { open(.confirmPause(ids)) } else { manager.pause(ids) }
     }
 
-    func pauseAll() { pauseFiles(Set(manager.items.map(\.id))) }
-
     /// True when quitting would throw data away and the user has not agreed to that yet.
     var mustAskBeforeQuitting: Bool { !isQuitConfirmed && manager.bytesLostByPausing(Set(manager.items.map(\.id))) > 0 }
+
+    func pauseAll() { pauseFiles(Set(manager.items.map(\.id))) }
 
     func askToRemove(_ ids: Set<UUID>) { if !ids.isEmpty { open(.confirmRemove(ids)) } }
 
@@ -69,18 +69,24 @@ final class AppModel {
         case .finished(let id):
             close(.status(id))
             guard let item = manager.item(id) else { return }
-            if settings.showsFinishedWindow && item.completion.showWindow { open(.finished(id)) }
-            if settings.notifiesWhenFinished && item.completion.notify { Notifier.shared.finished(item) }
-            if settings.playsSound || item.completion.playSound { Notifier.shared.playSound() }
+            if item.completion.showWindow ?? settings.showsFinishedWindow { open(.finished(id)) }
+            if item.completion.notify ?? settings.notifiesWhenFinished { Notifier.shared.finished(item) }
+            if item.completion.playSound ?? settings.playsSound { Notifier.shared.playSound() }
         case .failed(let id):
             if settings.notifiesWhenFailed, let item = manager.item(id) { Notifier.shared.failed(item) }
             open(.failed(id))
         case .urlExpired(let id):
             if settings.notifiesWhenFailed, let item = manager.item(id) { Notifier.shared.urlExpired(item) }
             open(.urlExpired(id))
-        case .loginNeeded(let id): open(.login(id))
-        case .cannotResume(let id, let newSize): open(.cannotResume(id, newSize: newSize))
-        case .queueFinished(let report): if !report.failed.isEmpty { open(.queueReport(report)) }
+        case .loginNeeded(let id):
+            if settings.notifiesWhenFailed, let item = manager.item(id) { Notifier.shared.failed(item) }
+            open(.login(id))
+        case .cannotResume(let id, let newSize):
+            if settings.notifiesWhenFailed, let item = manager.item(id) { Notifier.shared.cannotResume(item) }
+            open(.cannotResume(id, newSize: newSize))
+        case .queueFinished(let report):
+            // A single file already has a window of its own, with the right buttons.
+            if !report.failed.isEmpty, report.rows.count > 1 { open(.queueReport(report)) }
         case .links(let list): open(.linkList(.browser(list)))
         case .openFile(let url): NSWorkspace.shared.open(url)
         case .mediaFound: break
