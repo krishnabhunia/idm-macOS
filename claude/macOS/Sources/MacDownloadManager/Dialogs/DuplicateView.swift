@@ -34,7 +34,12 @@ struct DuplicateView: View {
                 Toggle("Always do this", isOn: $always)
             } footer: {
                 PromptFooter {
-                    Button("Cancel", action: closePrompt).keyboardShortcut(.cancelAction)
+                    Button("Cancel") {
+                        isDecided = true
+                        manager.discard(pendingID)
+                        closePrompt()
+                    }
+                    .keyboardShortcut(.cancelAction)
                     Button("Continue") { proceed(with: choice) }.mainAction()
                 }
             }

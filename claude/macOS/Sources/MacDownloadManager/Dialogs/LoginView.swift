@@ -46,7 +46,7 @@ struct LoginView: View {
                 PromptFooter {
                     if isChecking { ProgressView().controlSize(.small).accessibilityLabel("Checking the login") }
                 } buttons: {
-                    Button("Cancel", action: closePrompt).keyboardShortcut(.cancelAction)
+                    Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                     Button("Log in") { logIn(Credential(userName: user, password: password)) }.mainAction()
                         .disabled(user.isEmpty || isChecking)
                 }
@@ -60,6 +60,14 @@ struct LoginView: View {
         if wasRefused { return "The server refused this login for \(file.name)." }
         if file.savedLogin != nil { return "The server refused the saved login for \(file.name)." }
         return "The server wants a user name and password for \(file.name)."
+    }
+
+    private func cancel() {
+        if case .pending(let id) = target {
+            isDecided = true
+            manager.discard(id)
+        }
+        closePrompt()
     }
 
     private func logIn(_ credential: Credential) {

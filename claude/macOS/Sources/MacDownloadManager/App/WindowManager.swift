@@ -45,11 +45,12 @@ final class WindowManager: NSObject, WindowOpening, NSWindowDelegate {
     func open(_ prompt: Prompt) {
         let key = prompt.windowKey
         guard let old = entries[key] else { return show(prompt, topLeft: nil) }
-        if old.prompt == prompt {
+        // The windows about one new download close before the next one opens. When one is still open, it is the step the
+        // user is at, also when the same URL arrives again.
+        guard case .settings = prompt, old.prompt != prompt else {
             old.window.deminiaturize(nil)
             return bringToFront(old)
         }
-        // The next step of the same question takes the place of the last one.
         let corner = NSPoint(x: old.window.frame.minX, y: old.window.frame.maxY)
         old.window.close()
         show(prompt, topLeft: corner)
@@ -147,6 +148,11 @@ final class WindowManager: NSObject, WindowOpening, NSWindowDelegate {
         guard let window = notification.object as? NSWindow,
               let key = entries.first(where: { $0.value.window === window })?.key else { return }
         entries[key] = nil
+        // Saves what is still being typed.
+        window.makeFirstResponder(nil)
+        // Views tidy up when they disappear, and macOS may keep the views of a closed window. Later, because a button of
+        // this window may still be running its action.
+        Task { window.contentViewController = nil }
     }
 }
 
