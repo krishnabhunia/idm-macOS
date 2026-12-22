@@ -24,8 +24,9 @@ struct PictureTests {
 
     @Test(arguments: Pictures.Look.allCases)
     func prompts(look: Pictures.Look) async throws {
-        let model = Samples.model()
         for (name, prompt) in Self.prompts {
+            // A new one each time: closing "Download file info" cancels its download, which another picture needs.
+            let model = Samples.model()
             let windows = WindowManager(model: model)
             NSApplication.shared.appearance = look.appearance
             windows.open(prompt)
