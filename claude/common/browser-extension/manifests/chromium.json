@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Mac Internet Files Download Manager",
+  "version": "1.0.0",
+  "description": "Sends downloads, links and videos to Mac Internet Files Download Manager.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4PikGLbFjw2sWwWLqRMQh3v9zIw0mbviTdKZQcDaeur3QjJ5i5PDqs+zqw4fhgjc9tsjZtyPi6zpa0esl4slVdg6mLJx6omW70qEJzDxL+/sqvB/Hmg5dQUwaVKsO/YYKCmOozkEnCeGXWzmpcviS6x01kVMjxul5dwAh+rrcLttT1V3ihY7m9y05V3qton5Nnoz1RDDHzQJU5Q/6n3KTo2j6WckKbtT2dRE9yK2UBhG3lQ9YS5IU/r3PlTAeDVPF2m8wLq6w5A0e5GJlSy9t3E2HrJ2ZA7W7aeu0uh/lUdvZbRn4dCHB3CUdEH9uY8BmAmoeKpAMp+RWdpMq2GJDQIDAQAB",
+  "minimum_chrome_version": "120",
+  "permissions": ["alarms", "contextMenus", "cookies", "downloads", "nativeMessaging", "scripting", "storage", "webRequest"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["ui.js", "content.js"], "all_frames": true, "run_at": "document_start" }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

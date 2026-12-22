@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { startBackground } from "../src/main.js";
+import { determine, fakeBrowser, receiveHeaders, RULES, settle } from "./fake-browser.js";
+
+const accepts = (message) => (message.type === "download" ? { type: "accepted" } : undefined);
+const declines = (reason) => () => ({ type: "declined", reason });
+
+function start(options, background) {
+  const api = fakeBrowser(options);
+  startBackground(api, background);
+  return api;
+}
+
+const sent = (api, type) => api.calls.sent.filter((message) => message.type === type);
+const notes = (api) => api.calls.toPages.filter(({ type }) => type === "note").map(({ note }) => note);
+
+test("the first message is hello", async () => {
+  const api = start();
+  await settle();
+  const [hello] = api.calls.sent;
+  assert.equal(hello.type, "hello");
+  assert.equal(hello.browser, "Chrome");
+  assert.equal(hello.extensionVersion, "1.0.0");
+  assert.equal(hello.allowedOnAllSites, true);
+});
+
+test("Chrome: an accepted download is handed over with its own cookies, then dropped by the browser", async () => {
+  const api = start({ answer: accepts });
+  await determine(api);
+  const [download] = sent(api, "download");
+  assert.equal(download.url, "https://files.example.org/a.zip");
+  assert.equal(download.fileName, "a.zip");
+  assert.equal(download.size, 5_000_000);
+  assert.equal(download.page, "https://files.example.org/list");
+  assert.equal(download.askedByUser, false);
+  assert.equal(download.cookies, "b=2; a=1");
+  assert.deepEqual(api.calls.cookieRequests, [{ url: "https://files.example.org/a.zip", storeId: "0" }]);
+  assert.deepEqual([api.calls.cancelled, api.calls.erased], [[5], [5]]);
+});
+
+test("cookies never reach storage", async () => {
+  const saved = { local: {}, session: {} };
+  const api = start({ answer: accepts, saved });
+  await determine(api);
+  assert.ok(!JSON.stringify(saved).includes("b=2"));
+});
+
+for (const [reason, note] of [["appNotOpen", ["savedByBrowser"]], ["onlyBrowserCanFetch", ["onlyBrowser"]], ["leftToBrowser", []]]) {
+  test(`Chrome: the browser keeps a download declined with ${reason}`, async () => {
+    const api = start({ answer: declines(reason) });
+    await determine(api);
+    assert.deepEqual(api.calls.cancelled, []);
+    assert.deepEqual(notes(api), note);
+  });
+}
+
+test("Chrome: without an answer the browser goes on in time", async () => {
+  const api = start({}, { holdMs: 40 });
+  assert.ok(await determine(api) < 1000);
+  assert.deepEqual(api.calls.cancelled, []);
+});
+
+for (const [state, cancelled] of [["in_progress", [5]], ["complete", []]]) {
+  test(`Chrome: a late "accepted" and a browser copy that is ${state}`, async () => {
+    const api = start({ answer: async (message) => { await settle(60); return accepts(message); } }, { holdMs: 20 });
+    api.downloadState = state;
+    await determine(api);
+    assert.deepEqual(api.calls.cancelled, []);
+    await settle(100);
+    assert.deepEqual(api.calls.cancelled, cancelled);
+  });
+}
+
+test("Chrome: a lost connection leaves the file to the browser, and the next download connects again", async () => {
+  const api = start({ answer: () => { api.port.onDisconnect.fire(api.port); } });
+  await determine(api);
+  assert.deepEqual(notes(api), ["savedByBrowser"]);
+  assert.deepEqual(api.calls.cancelled, []);
+  await determine(api);
+  assert.equal(sent(api, "hello").length, 2);
+});
+
+test("nothing is taken before the app was ever connected", async () => {
+  const api = start({ isInstalled: false, rules: undefined, answer: accepts });
+  api.runtime.connectNative = () => { throw new Error("no such host"); };
+  await determine(api);
+  assert.deepEqual(api.calls.cancelled, []);
+  assert.deepEqual(notes(api), []);
+});
+
+test("rules survive a restart of the browser, marks survive a stopped service worker", async () => {
+  const saved = { local: {}, session: {} };
+  const first = start({ saved });
+  await settle();
+  first.port.onMessage.fire({ type: "returnToBrowser", url: "https://files.example.org/a.zip" });
+  await settle();
+  assert.deepEqual(first.calls.downloads, ["https://files.example.org/a.zip"]);
+
+  const second = start({ saved, answer: accepts });
+  await determine(second);
+  assert.deepEqual(sent(second, "download"), [], "the app gave this one back");
+  await determine(second);
+  assert.equal(sent(second, "download").length, 1, "but only once");
+  assert.deepEqual(saved.local.rules, RULES);
+});
+
+test("new rules apply at once", async () => {
+  const api = start({ answer: accepts });
+  await settle();
+  api.port.onMessage.fire({ type: "settings", ...RULES, fileTypes: ["iso"] });
+  await determine(api);
+  assert.deepEqual(sent(api, "download"), []);
+});
+
+test("Chrome: the reply to a form stays in the browser, but a file it leads to does not", async () => {
+  const api = start({ answer: accepts });
+  await settle();
+  const form = "https://files.example.org/export";
+  api.webRequest.onBeforeRequest.fire({ url: form, method: "POST" });
+  await determine(api, { url: form, filename: "a.pdf" });
+  assert.deepEqual(notes(api), ["onlyBrowser"]);
+  assert.deepEqual(sent(api, "download"), []);
+
+  const result = "https://files.example.org/result/a.pdf";
+  api.webRequest.onBeforeRequest.fire({ url: form, method: "POST" });
+  api.webRequest.onBeforeRequest.fire({ url: result, method: "GET" });
+  await determine(api, { url: form, finalUrl: result, filename: "a.pdf" });
+  assert.equal(sent(api, "download")[0].url, result);
+});
+
+test("Chrome: a private download uses the private cookies and shows nothing in an ordinary tab", async () => {
+  const api = start({ answer: declines("appNotOpen") });
+  await determine(api, { incognito: true });
+  assert.equal(api.calls.cookieRequests[0].storeId, "1");
+  assert.deepEqual(notes(api), []);
+});
+
+test("Chrome: a test download goes through although no rule fits it", async () => {
+  const api = start({ answer: accepts });
+  await settle();
+  const url = "http://127.0.0.1:4000/x/test-download.bin";
+  api.port.onMessage.fire({ type: "testDownload", url });
+  await settle();
+  assert.deepEqual(api.calls.downloads, [url]);
+  await determine(api, { url, filename: "test-download.bin", fileSize: 60 });
+  assert.equal(sent(api, "download")[0].url, url);
+  assert.deepEqual(api.calls.cancelled, [5]);
+});
+
+test("Firefox: an accepted download is cancelled before it starts", async () => {
+  const api = start({ firefox: true, answer: accepts });
+  const answer = await receiveHeaders(api, { headers: { "content-disposition": 'attachment; filename="b.zip"' }, cookieStoreId: "firefox-container-2" });
+  assert.deepEqual(answer, { cancel: true });
+  const [download] = sent(api, "download");
+  assert.equal(download.fileName, "b.zip");
+  assert.equal(download.size, 5_000_000);
+  assert.equal(download.referrer, "https://files.example.org/list");
+  assert.equal(api.calls.cookieRequests[0].storeId, "firefox-container-2");
+  assert.deepEqual(api.calls.removedTabs, []);
+});
+
+test("Firefox: everything else goes on untouched", async () => {
+  const api = start({ firefox: true, answer: declines("appNotOpen") });
+  assert.equal(await receiveHeaders(api, { headers: { "content-type": "text/html" } }), undefined);
+  assert.equal(await receiveHeaders(api, { statusCode: 404 }), undefined);
+  assert.equal(await receiveHeaders(api, { method: "POST" }), undefined);
+  assert.deepEqual(notes(api), ["onlyBrowser"]);
+  assert.equal(await receiveHeaders(api), undefined);
+  assert.deepEqual(notes(api), ["onlyBrowser", "savedByBrowser"]);
+});
+
+test("Firefox: a tab opened only for the download is closed", async () => {
+  const api = start({ firefox: true, answer: accepts });
+  Object.assign(api.tab, { url: "about:blank", openerTabId: 2 });
+  await receiveHeaders(api);
+  assert.deepEqual(api.calls.removedTabs, [1]);
+});
+
+test("Firefox: a test download opens in a tab of its own, which is closed again", async () => {
+  const api = start({ firefox: true, answer: accepts });
+  await settle();
+  const url = "http://127.0.0.1:4000/x/test-download.bin";
+  api.port.onMessage.fire({ type: "testDownload", url });
+  await settle();
+  assert.deepEqual(api.calls.openedTabs, [url]);
+  api.tab.url = "about:blank";
+  assert.deepEqual(await receiveHeaders(api, { url, originUrl: undefined, headers: { "content-type": "application/octet-stream", "content-length": "60" } }), { cancel: true });
+  assert.deepEqual(api.calls.removedTabs, [1]);
+});
