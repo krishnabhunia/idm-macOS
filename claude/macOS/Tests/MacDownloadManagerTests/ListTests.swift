@@ -58,6 +58,8 @@ private func file(_ name: String = "a.zip", _ state: DownloadState = .notStarted
         #expect(status(file("a", .paused, received: 129)) == .plain("Paused, 12%"))
         #expect(status(file("a", .paused, total: nil)) == .plain("Paused"))
         #expect(status(file("a", .notStarted), night) == .plain("Starts 01:00"))
+        #expect(status(file("a", .paused, received: 129), night) == .plain("Starts 01:00"), "a queue starts its paused files too")
+        #expect(status(file("a", .paused, received: 129), .main) == .plain("Paused, 12%"))
         #expect(status(file("a", .notStarted)) == .plain("Not started"))
         #expect(status(file("a", .waiting), .main) == .plain("Waiting"))
         #expect(status(file("a", .urlExpired)) == .problem("URL expired"))
@@ -167,5 +169,38 @@ private func file(_ name: String = "a.zip", _ state: DownloadState = .notStarted
         #expect(Format.failure(.loginRefused(realm: "Staff")) == "login refused")
         #expect(Format.failure(.diskFull(needed: 2, available: 1)) == "not enough disk space")
         #expect(Format.failure(.serverError(status: 503)) == "server error 503")
+    }
+}
+
+@Suite struct LinkListTests {
+    private let page = URL(string: "https://files.example.org/list")!
+
+    private func source(_ links: [String], page: URL?, selected: Bool = false) -> LinkListSource {
+        .browser(LinkList(page: page, links: links.map { .init(url: URL(string: $0)!) }, selected: selected, cookies: "session=1"))
+    }
+
+    @Test func onlyTickedLinksOfAPageAreAskedForTheirSize() {
+        let entries = ["a.zip", "logout"].map { BatchEntry(url: page.appendingPathComponent($0), fileName: $0) }
+        let fromPage = source(["https://files.example.org/a.zip"], page: page)
+        #expect(fromPage.entriesToCheck(entries, ticked: [entries[0].id]) == [entries[0]])
+        #expect(LinkListSource.clipboard.entriesToCheck(entries, ticked: []) == entries, "the user copied these")
+    }
+
+    @Test func cookiesStayOnTheSiteOfThePage() {
+        let same = URL(string: "https://files.example.org:443/a.zip")!, plain = URL(string: "http://files.example.org/b.zip")!
+        let otherPort = URL(string: "https://files.example.org:8443/a.zip")!
+        let list = source([same.absoluteString, plain.absoluteString], page: page)
+        #expect(list.context(for: same).cookies == "session=1")
+        #expect(list.context(for: plain).cookies == nil)
+        #expect(list.context(for: otherPort).cookies == nil)
+        // The cookies were read for the https link, so they must not go to an http one.
+        let mixed = source([same.absoluteString, plain.absoluteString], page: URL(string: "http://files.example.org/list"))
+        #expect(mixed.context(for: plain).cookies == nil)
+    }
+
+    @Test func saysWhereTheLinksCameFrom() {
+        #expect(source([], page: page).foundText(1) == "1 link found on the page.")
+        #expect(source([], page: page, selected: true).foundText(3) == "3 links in your selection.")
+        #expect(source([], page: nil, selected: true).foundText(3) == "3 links found.", "pasted or dropped")
     }
 }

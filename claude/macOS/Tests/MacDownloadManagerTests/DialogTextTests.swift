@@ -71,6 +71,17 @@ import Testing
         #expect(DialogText.queueChoice(queue) == "Night queue")
         queue.schedule.startsAt = ClockTime(1, 0)
         #expect(DialogText.queueChoice(queue) == "Night queue, starts 01:00")
+        queue.isRunning = true
+        #expect(DialogText.queueChoice(queue) == "Night queue, running now", "a file added here starts at once")
+    }
+
+    @Test func folderIsRememberedOnlyWhenItIsTheOneOfTheCategory() {
+        let category = DownloadCategory.defaults(downloads: downloads)[0]
+        var pending = PendingDownload(url: URL(string: "https://files.example.org/a.zip")!, fileName: "a.zip",
+                                      categoryID: category.id, folder: category.folder)
+        #expect(DialogText.remembersFolder(pending, of: category))
+        pending.folder = downloads.appendingPathComponent("Old", isDirectory: true)
+        #expect(!DialogText.remembersFolder(pending, of: category), "the folder of the file that is replaced")
     }
 
     @Test func duplicateSaysWhenItWasDownloaded() throws {

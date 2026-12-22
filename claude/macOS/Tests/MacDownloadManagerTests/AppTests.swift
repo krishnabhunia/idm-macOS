@@ -10,6 +10,14 @@ import Testing
 private final class Counter { var value = 0 }
 
 @MainActor
+private final class WindowRecorder: WindowOpening {
+    var opened: [Prompt] = []
+    func open(_ prompt: Prompt) { opened.append(prompt) }
+    func close(_ prompt: Prompt) {}
+    func showMainWindow() {}
+}
+
+@MainActor
 @Suite struct AppTests {
     @Test func promptTitles() {
         let model = Samples.model()
@@ -20,6 +28,7 @@ private final class Counter { var value = 0 }
         #expect(Prompt.queueReport(Samples.report).title(model) == "Night queue finished with problems")
         #expect(Prompt.linkList(.browser(LinkList(page: URL(string: "https://data.example.org/a"), links: []))).title(model)
             == "Links from data.example.org")
+        #expect(Prompt.linkList(.browser(LinkList(page: nil, links: []))).title(model) == "Links")
         #expect(Prompt.settings(.siteLogins).title(model) == "Site logins")
         #expect(Prompt.connect(.chrome).title(model) == "Connect Chrome")
     }
@@ -52,6 +61,60 @@ private final class Counter { var value = 0 }
         #expect(!DownloadState.finished.canBePaused && !DownloadState.finished.canBeResumed)
     }
 
+    @Test func quittingAsksEveryTimeUntilItIsConfirmed() {
+        let model = Samples.model()
+        #expect(model.mustAskBeforeQuitting)
+        #expect(model.mustAskBeforeQuitting, "asking again is not an answer")
+        model.isQuitConfirmed = true
+        #expect(!model.mustAskBeforeQuitting)
+        #expect(!Samples.model(withFilesForWindows: false).mustAskBeforeQuitting, "these files can be resumed")
+    }
+
+    @Test func aQueueReportsOnlyWhatItsFilesHaveNotSaidThemselves() {
+        let model = Samples.model(), windows = WindowRecorder()
+        model.windows = windows
+        let failed = Samples.report.rows[1]
+        model.manager.onEvent?(.queueFinished(QueueReport(queueID: Samples.night, queueName: "Night queue", rows: [failed])))
+        #expect(windows.opened.isEmpty)
+        model.manager.onEvent?(.queueFinished(Samples.report))
+        #expect(windows.opened == [.queueReport(Samples.report)])
+    }
+
+    @Test func finishedWindowFollowsTheDownloadThenSettings() {
+        let model = Samples.model(), windows = WindowRecorder()
+        model.windows = windows
+        model.manager.settings.notifiesWhenFinished = false
+        model.manager.settings.playsSound = false
+        func opens(inSettings: Bool, forDownload: Bool?) -> Bool {
+            model.manager.settings.showsFinishedWindow = inSettings
+            model.manager.setCompletion(CompletionOptions(showWindow: forDownload), for: Samples.annualReport)
+            windows.opened = []
+            model.manager.onEvent?(.finished(Samples.annualReport))
+            return windows.opened == [.finished(Samples.annualReport)]
+        }
+        #expect(opens(inSettings: true, forDownload: nil))
+        #expect(!opens(inSettings: false, forDownload: nil))
+        #expect(opens(inSettings: false, forDownload: true))
+        #expect(!opens(inSettings: true, forDownload: false))
+    }
+
+    @Test func whatAFileOffersFollowsWhatItIs() throws {
+        let manager = Samples.model().manager
+        #expect(try #require(manager.item(Samples.dataset)).canRefreshURL)
+        #expect(try !#require(manager.item(Samples.lecture8)).canRefreshURL, "a stream has more than one URL")
+        #expect(try !#require(manager.item(Samples.annualReport)).canRefreshURL)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID())", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var item = DownloadItem(url: URL(string: "https://files.example.org/a.txt")!, fileName: "a.txt", folder: folder, state: .finished)
+        #expect(!item.hasFile, "deleted in the Finder")
+        try Data("hello".utf8).write(to: item.fileURL)
+        #expect(item.hasFile)
+        item.state = .paused
+        #expect(!item.hasFile)
+    }
+
     @Test func showingADownloadClearsWhatHidesIt() {
         let model = Samples.model()
         model.sidebar = .finished
@@ -79,6 +142,8 @@ private final class Counter { var value = 0 }
     @Test func eachPromptHasOneWindow() throws {
         _ = NSApplication.shared
         let model = Samples.model(), windows = WindowManager(model: model)
+        // Other tests may have windows of their own.
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
         let prompt = Prompt.confirmRemove([Samples.dataset])
         windows.open(prompt)
         windows.open(prompt)
@@ -90,6 +155,32 @@ private final class Counter { var value = 0 }
         windows.close(prompt)
         #expect(!windows.isShowing(prompt))
         #expect(!window.isVisible)
+    }
+
+    @Test func sameURLAgainKeepsTheStepTheUserIsAt() {
+        _ = NSApplication.shared
+        let model = Samples.model(), windows = WindowManager(model: model)
+        let login = Prompt.pendingLogin(pending: Samples.pendingFile), info = Prompt.fileInfo(pending: Samples.pendingFile)
+        windows.open(login)
+        windows.open(info)
+        #expect(windows.isShowing(login))
+        #expect(model.manager.pending.contains { $0.id == Samples.pendingFile })
+        windows.close(login)
+        windows.open(info)
+        #expect(windows.isShowing(info))
+        windows.close(info)
+    }
+
+    @Test func aClosedWindowLetsGoOfItsViews() async throws {
+        _ = NSApplication.shared
+        let model = Samples.model(), windows = WindowManager(model: model)
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init)), prompt = Prompt.getInfo(Samples.dataset)
+        windows.open(prompt)
+        let window = try #require(NSApp.windows.first { $0 is PromptWindow && !before.contains(ObjectIdentifier($0)) })
+        windows.close(prompt)
+        #expect(window.contentViewController != nil, "a button of the window may still be running its action")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(window.contentViewController == nil)
     }
 }
 
@@ -141,5 +232,3 @@ private final class Counter { var value = 0 }
         #expect(try store.password(for: id) == nil)
     }
 }
-        // Other tests may have windows of their own.
-        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
