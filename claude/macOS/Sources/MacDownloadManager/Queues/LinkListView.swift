@@ -12,8 +12,10 @@ struct LinkListView: View {
     /// Nil until the links have been read.
     @State private var entries: [BatchEntry]?
     @State private var ticked: Set<UUID> = []
-    /// Entries whose server has been asked for a size.
+    /// Entries whose server has been asked for a size, and those whose server has answered.
+    @State private var asked: Set<UUID> = []
     @State private var checked: Set<UUID> = []
+    @State private var laterChecks: [Task<Void, Never>] = []
     @State private var highlighted: Set<UUID> = []
     @State private var type: String?
     @State private var folder = Folder.ofCategory
@@ -25,7 +27,7 @@ struct LinkListView: View {
         let chosen = shown.filter { ticked.contains($0.id) }
         VStack(alignment: .leading, spacing: 13) {
             HStack {
-                Hint(entries.map { foundText($0.count) } ?? "")
+                Hint(entries.map { source.foundText($0.count) } ?? "")
                 Spacer()
                 if source == .clipboard { Button("Paste again") { timesRead += 1 } }
             }
@@ -57,6 +59,8 @@ struct LinkListView: View {
         .padding(16)
         .frame(width: 580)
         .task(id: timesRead) { await read() }
+        .onChange(of: ticked) { laterChecks.append(Task { await checkSizes() }) }
+        .onDisappear { laterChecks.forEach { $0.cancel() } }
     }
 
     private func table(_ shown: [BatchEntry]) -> some View {
@@ -69,7 +73,7 @@ struct LinkListView: View {
             }
             TableColumn("Type") { entry in Text(typeName(entry)) }.width(min: 80, ideal: 130)
             TableColumn("Size") { entry in
-                Text(entry.size == nil && !checked.contains(entry.id) ? "Checking…" : Format.size(entry.size))
+                Text(asked.contains(entry.id) && !checked.contains(entry.id) ? "Checking…" : Format.size(entry.size))
                     .foregroundStyle(entry.size == nil ? Theme.secondaryText : Color.primary)
             }
             .width(min: 70, ideal: 105)
@@ -107,14 +111,6 @@ struct LinkListView: View {
         return ["", "html", "htm", "php", "asp", "aspx", "jsp"].contains(fileType) ? "Web page" : "Other"
     }
 
-    private func foundText(_ count: Int) -> String {
-        let links = count == 0 ? "No links" : count == 1 ? "1 link" : "\(count) links"
-        return switch source {
-        case .clipboard: "\(links) found in the text you pasted."
-        case .browser(let list): "\(links) \(list.selected ? "in your selection" : "found on the page")."
-        }
-    }
-
     private func totalText(_ chosen: [BatchEntry]) -> String {
         let sizes = chosen.compactMap(\.size)
         if sizes.isEmpty { return "\(chosen.count) selected" }
@@ -137,11 +133,18 @@ struct LinkListView: View {
         entries = found
         // Web pages and other files without a category are rarely what the user is after.
         ticked = Set(found.filter { ticksEverything || $0.categoryID != nil }.map(\.id))
+        asked = []
         checked = []
         highlighted = []
         type = nil
+        await checkSizes()
+    }
+
+    private func checkSizes() async {
+        let new = source.entriesToCheck(entries ?? [], ticked: ticked).filter { !asked.contains($0.id) }
+        asked.formUnion(new.map(\.id))
         // In small groups, so the first sizes appear soon.
-        for group in groups(found, limit: 20) {
+        for group in groups(new, limit: 20) {
             let sizes = await model.manager.sizes(for: group.entries, context: group.context)
             if Task.isCancelled { return }
             for index in entries?.indices ?? 0..<0 {
@@ -164,7 +167,7 @@ struct LinkListView: View {
     private func groups(_ entries: [BatchEntry], limit: Int = .max) -> [(context: RequestContext, entries: [BatchEntry])] {
         var groups: [(context: RequestContext, entries: [BatchEntry])] = []
         for entry in entries {
-            let context = context(for: entry.url)
+            let context = source.context(for: entry.url)
             if let last = groups.last, last.context == context, last.entries.count < limit {
                 groups[groups.count - 1].entries.append(entry)
             } else {
@@ -173,11 +176,30 @@ struct LinkListView: View {
         }
         return groups
     }
+}
 
-    /// The page's cookies go only to the page's own site.
-    private func context(for url: URL) -> RequestContext {
-        guard case .browser(let list) = source else { return RequestContext() }
-        let isSameSite = url.scheme == list.page?.scheme && url.host() == list.page?.host()
+extension LinkListSource {
+    /// "5 links found on the page."
+    func foundText(_ count: Int) -> String {
+        let links = count == 0 ? "No links" : count == 1 ? "1 link" : "\(count) links"
+        return switch self {
+        case .clipboard: "\(links) found in the text you pasted."
+        // Pasted into the list, or dropped on it.
+        case .browser(let list) where list.page == nil: "\(links) found."
+        case .browser(let list): "\(links) \(list.selected ? "in your selection" : "found on the page")."
+        }
+    }
+
+    /// Asking for a size is a real request with the user's cookies. A web page may also link to "log out" or "delete",
+    /// so its links are left alone until they are ticked.
+    func entriesToCheck(_ entries: [BatchEntry], ticked: Set<UUID>) -> [BatchEntry] {
+        self == .clipboard ? entries : entries.filter { ticked.contains($0.id) }
+    }
+
+    /// The browser read the cookies for the first link. They go along only when that link, this one and the page are on one site.
+    func context(for url: URL) -> RequestContext {
+        guard case .browser(let list) = self else { return RequestContext() }
+        let isSameSite = [list.page, list.links.first?.url].allSatisfy { $0.map { HTTPSupport.isSameSite(url, $0) } ?? false }
         return RequestContext(referrer: list.page?.absoluteString, userAgent: list.userAgent, sourcePage: list.page,
                               cookies: isSameSite ? list.cookies : nil)
     }

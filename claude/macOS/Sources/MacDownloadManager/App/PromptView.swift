@@ -63,7 +63,8 @@ extension Prompt {
         case .queueReport(let report): "\(report.queueName) finished with problems"
         case .numberedURLs: "Numbered URLs"
         case .linkList(.clipboard): "Links from the clipboard"
-        case .linkList(.browser(let list)): "Links from \(list.page?.host() ?? "the browser")"
+        // Links that were pasted or dropped have no page.
+        case .linkList(.browser(let list)): list.page.map { "Links from \($0.host() ?? "the browser")" } ?? "Links"
         case .speedLimit: "Speed limit"
         case .mediaFound: "Media found"
         case .settings(let tab): tab.rawValue

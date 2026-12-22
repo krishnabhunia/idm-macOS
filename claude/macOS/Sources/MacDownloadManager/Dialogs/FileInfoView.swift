@@ -184,7 +184,7 @@ private struct FileInfoForm: View {
     private func checkNewURL() {
         guard let url = DialogText.webURL(editedURL ?? "") else { return }
         // Cookies belong to the site they came from.
-        let context = url.host() == pending.url.host() ? pending.context : RequestContext(userAgent: pending.context.userAgent)
+        let context = HTTPSupport.isSameSite(url, pending.url) ? pending.context : RequestContext(userAgent: pending.context.userAgent)
         let origin = pending.origin
         let manager = manager
         throwAway()
