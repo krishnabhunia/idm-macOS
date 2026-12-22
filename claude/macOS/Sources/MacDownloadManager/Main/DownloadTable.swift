@@ -128,12 +128,12 @@ private enum SavedColumns {
 
 private struct FileNameCell: View {
     let row: DownloadRow
-    @Environment(\.backgroundProminence) private var prominence
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: row.symbol).frame(width: 18)
-                .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.accent))
+                .coloured(Theme.accent, unless: model.selection.contains(row.id))
                 .accessibilityHidden(true)
             Text(row.fileName).truncationMode(.middle)
         }
@@ -144,14 +144,13 @@ private struct FileNameCell: View {
 private struct StatusCell: View {
     let row: DownloadRow
     @Environment(AppModel.self) private var model
-    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         switch row.status {
         case .plain(let text): Text(text)
         case .problem(let text):
             Text(text).fontWeight(.semibold).help(text)
-                .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.error))
+                .coloured(Theme.error, unless: model.selection.contains(row.id))
         case .downloading: progress
         }
     }

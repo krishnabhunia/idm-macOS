@@ -55,14 +55,14 @@ struct SidebarView: View {
     }
 
     private func row(_ name: String, _ symbol: String, _ item: SidebarItem, isChild: Bool = false) -> some View {
-        SidebarRow(name: name, symbol: symbol, count: model.manager.items.count(where: item.contains))
+        SidebarRow(name: name, symbol: symbol, item: item)
             .padding(.leading, isChild ? 18 : 0)
             .tag(item)
     }
 
     private var queuesRow: some View {
         HStack(spacing: 4) {
-            SidebarRow(name: "Queues", symbol: MainSymbol.queues, count: model.manager.items.count(where: SidebarItem.queues.contains))
+            SidebarRow(name: "Queues", symbol: MainSymbol.queues, item: .queues)
             Button { showsQueues.toggle() } label: {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                     .rotationEffect(.degrees(showsQueues ? 90 : 0))
@@ -91,17 +91,17 @@ struct SidebarView: View {
 private struct SidebarRow: View {
     let name: String
     let symbol: String
-    let count: Int
-    @Environment(\.backgroundProminence) private var prominence
+    let item: SidebarItem
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: symbol).frame(width: 18)
-                .foregroundStyle(prominence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.accent))
+                .coloured(Theme.accent, unless: model.sidebar == item)
                 .accessibilityHidden(true)
             Text(name).lineLimit(1)
             Spacer(minLength: 4)
-            Text("\(count)").monospacedDigit()
+            Text("\(model.manager.items.count(where: item.contains))").monospacedDigit()
         }
         .accessibilityElement(children: .combine)
     }

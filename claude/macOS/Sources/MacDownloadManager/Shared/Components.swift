@@ -118,6 +118,11 @@ struct FlatProgressBar: View {
 }
 
 extension View {
+    /// A selected row can be dark green or grey. What has no colour of its own takes the colour that macOS gives to the row's text.
+    /// (`backgroundProminence` stayed `.standard` in a selected row on macOS 27.)
+    @ViewBuilder func coloured(_ color: Color, unless isSelected: Bool) -> some View {
+        if isSelected { self } else { foregroundStyle(color) }
+    }
     /// The filled button of a window. Return presses it.
     func mainAction() -> some View { buttonStyle(.borderedProminent).tint(Theme.accentFill).keyboardShortcut(.defaultAction) }
     /// A button that throws something away. Never the default.
