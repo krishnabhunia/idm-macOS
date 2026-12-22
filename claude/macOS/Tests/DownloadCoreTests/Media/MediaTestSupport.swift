@@ -23,6 +23,8 @@ final class FakeMediaSite: MediaSession {
         var running = 0
         var mostRunning = 0
         var ignoresRanges = false
+        /// Said in place of the real size of the file, by path.
+        var wrongLengths: [String: String] = [:]
         var onRequest: (@Sendable (URL) async throws -> Void)?
     }
     let state = Mutex(State())
@@ -79,6 +81,9 @@ final class FakeMediaSite: MediaSession {
             headers["Content-Range"] = "bytes \(ends[0])-\(last)/\(file.count)"
         }
         if extra["Content-Length"] != "none" { headers["Content-Length"] = String(body.count) } else { headers["Content-Length"] = nil }
+        if let wrong = state.withLock({ $0.wrongLengths[path] }) {
+            if status == 206 { headers["Content-Range"] = "bytes 0-\(body.count - 1)/\(wrong)" } else { headers["Content-Length"] = wrong }
+        }
         try onReply(MediaReply(url: url, status: status, headers: headers))
         if case .half = trouble { body = body.prefix(body.count / 2) }
         var rest = body[...]

@@ -43,6 +43,11 @@ struct MediaTrack: Hashable, Sendable {
 }
 
 enum MediaCodecs {
+    /// Bits per second as a playlist says. Nil when it makes no sense.
+    static func bitrate(_ text: String?) -> Int? {
+        text.flatMap { Int($0) }.flatMap { (1..<1_000_000_000_000).contains($0) ? $0 : nil }
+    }
+
     static func isAudio(_ codec: String) -> Bool {
         let audio = ["mp4a", "ac-3", "ec-3", "ac-4", "opus", "flac", "alac", "mp3", "vorbis"]
         return audio.contains { codec.lowercased().hasPrefix($0) }

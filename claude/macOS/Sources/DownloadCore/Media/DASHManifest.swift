@@ -97,6 +97,7 @@ struct DASHManifest: Sendable {
                 throw .unsupported
             }
             track.pieces += try Self.pieces(of: match, in: period, section: index)
+            guard Double(track.pieces.count) < Self.maximumPieces else { throw .unsupported }
         }
         // Complete files and WebM cannot simply be written one after another.
         if periods.count > 1, track.type == "webm" || track.pieces.contains(where: \.isWholeFile) { throw .unsupported }
@@ -122,7 +123,7 @@ extension DASHManifest {
                 result.append(Representation(
                     id: id, kind: kind, type: mime.hasSuffix("webm") ? "webm" : "mp4",
                     codecs: MediaCodecs.list(element["codecs"] ?? set["codecs"]),
-                    bitrate: element["bandwidth"].flatMap { Int($0) }, height: size.count == 2 ? size.min() : nil,
+                    bitrate: MediaCodecs.bitrate(element["bandwidth"]), height: size.count == 2 ? size.min() : nil,
                     set: index, isMain: roles.contains("main"), chain: [period, set, element], base: try Self.base(element, setBase)))
             }
         }
@@ -206,7 +207,8 @@ extension DASHManifest {
         return result
     }
 
-    private static let maximumPieces = 1_000_000.0
+    /// Two days in pieces of one second.
+    private static let maximumPieces = 200_000.0
 
     /// `<S t="0" d="4000" r="2"/>`: `r` more pieces of the same length follow; -1 means until the next one or the end.
     private static func times(_ timeline: Element, end: Int64?) throws(MediaProblem) -> [(start: Int64, duration: Int64)] {
@@ -215,20 +217,28 @@ extension DASHManifest {
         let entries = timeline.all("S")
         for (index, entry) in entries.enumerated() {
             guard let duration = entry["d"].flatMap({ Int64($0) }), duration > 0, duration < 1 << 40 else { throw .unsupported }
-            time = entry["t"].flatMap { Int64($0) } ?? time
-            var count = (entry["r"].flatMap { Int64($0) } ?? 0) + 1
-            if count <= 0 {
-                let next = index + 1 < entries.count ? entries[index + 1]["t"].flatMap { Int64($0) } : end
+            time = try start(of: entry) ?? time
+            let more = entry["r"].flatMap { Int64($0) } ?? 0
+            guard (-1..<Int64(maximumPieces)).contains(more) else { throw .unsupported }
+            var count = more + 1
+            if count == 0 {
+                let next = index + 1 < entries.count ? try start(of: entries[index + 1]) : end
                 guard let next else { throw .unsupported }
                 count = (next - time + duration - 1) / duration
             }
-            guard Double(count) + Double(result.count) < maximumPieces, abs(time) < 1 << 60 else { throw .unsupported }
+            guard Double(count) + Double(result.count) < maximumPieces, time < 1 << 60 else { throw .unsupported }
             for _ in 0..<max(0, count) {
                 result.append((time, duration))
                 time += duration
             }
         }
         return result
+    }
+
+    private static func start(of entry: Element) throws(MediaProblem) -> Int64? {
+        guard let time = entry["t"].flatMap({ Int64($0) }) else { return nil }
+        guard (0..<1 << 60).contains(time) else { throw .unsupported }
+        return time
     }
 
     /// `$Number%05d$` and friends; `$$` is a dollar sign.
@@ -249,7 +259,7 @@ extension DASHManifest {
             default: throw .unsupported
             }
             let width = pieces.count > 1 ? Int(pieces[1].dropLast()) ?? 0 : 0
-            result += String(repeating: "0", count: min(32, max(0, width - value.count))) + value
+            result += String(repeating: "0", count: max(0, min(32, max(0, width)) - value.count)) + value
         }
         return result
     }

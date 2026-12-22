@@ -125,7 +125,7 @@ struct MediaInspector {
         let audios = manifest.audios
         func size(_ bitrate: Int?) -> (bytes: Int64, isEstimate: Bool)? {
             guard let bitrate, let duration = manifest.duration else { return nil }
-            return (Int64(Double(bitrate) * duration / 8), true)
+            return Int64(bytes: Double(bitrate) * duration / 8).map { ($0, true) }
         }
 
         for video in videos {

@@ -30,14 +30,14 @@ struct MediaReply: Sendable {
     /// Length of this body, when it arrives as stored.
     var length: Int64? {
         guard (headers["content-encoding"] ?? "identity").lowercased() == "identity" else { return nil }
-        return headers["content-length"].flatMap { Int64($0) }
+        return headers["content-length"].flatMap { Int64(bytes: $0) }
     }
     /// From `Content-Range: bytes 0-99/1234`.
     var range: (first: Int64, total: Int64?)? {
         guard let text = headers["content-range"], text.lowercased().hasPrefix("bytes ") else { return nil }
         let parts = text.dropFirst(6).split(separator: "/")
-        guard let first = parts.first?.split(separator: "-").first.flatMap({ Int64($0) }) else { return nil }
-        return (first, parts.count > 1 ? Int64(parts[1]) : nil)
+        guard let first = parts.first?.split(separator: "-").first.flatMap({ Int64(bytes: $0) }) else { return nil }
+        return (first, parts.count > 1 ? Int64(bytes: parts[1]) : nil)
     }
 }
 

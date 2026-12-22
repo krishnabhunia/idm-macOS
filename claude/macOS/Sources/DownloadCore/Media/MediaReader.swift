@@ -112,10 +112,10 @@ struct MediaReader: Sendable {
         if let known = track.knownSize { return (known, false) }
         guard let piece = track.pieces.first(where: { !$0.isInit }) else { return nil }
         if let length = piece.length, piece.duration > 0 {
-            return (Int64(Double(length) / piece.duration * track.duration), true)
+            return Int64(bytes: Double(length) / piece.duration * track.duration).map { ($0, true) }
         }
         guard let size = try? await head(piece.url).size else { return nil }
         if piece.isWholeFile { return (size, false) }
-        return piece.duration > 0 ? (Int64(Double(size) / piece.duration * track.duration), true) : nil
+        return piece.duration > 0 ? Int64(bytes: Double(size) / piece.duration * track.duration).map { ($0, true) } : nil
     }
 }

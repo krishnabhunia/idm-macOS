@@ -84,7 +84,7 @@ struct HLSMaster: Sendable {
                 let size = (values["RESOLUTION"] ?? "").lowercased().split(separator: "x").compactMap { Int($0) }
                 variants.append(Variant(
                     url: try .inPlaylist(line, base: base),
-                    bitrate: (values["AVERAGE-BANDWIDTH"] ?? values["BANDWIDTH"]).flatMap { Int($0) },
+                    bitrate: MediaCodecs.bitrate(values["AVERAGE-BANDWIDTH"]) ?? MediaCodecs.bitrate(values["BANDWIDTH"]),
                     height: size.count == 2 ? size.min() : nil,
                     codecs: MediaCodecs.list(values["CODECS"]), audioGroup: values["AUDIO"]))
             }
@@ -119,7 +119,9 @@ struct HLSMedia: Sendable {
 
         for line in lines {
             if let text = line.value(of: "#EXTINF:") {
-                duration = Double(text.prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0
+                let seconds = Double(text.prefix { $0 != "," }.trimmingCharacters(in: .whitespaces)) ?? 0
+                // This also keeps out "inf" and "nan".
+                duration = (0..<1e8).contains(seconds) ? seconds : 0
                 isSegmentNext = true
             } else if let text = line.value(of: "#EXT-X-MEDIA-SEQUENCE:") {
                 sequence = UInt64(text) ?? 0
@@ -163,7 +165,7 @@ struct HLSMedia: Sendable {
                 piece.key = key.map { PieceKey(url: $0.url, iv: $0.iv ?? Self.iv(sequence)) }
                 pieces.append(piece)
                 time += duration
-                sequence += 1
+                sequence &+= 1
                 range = nil
                 isSegmentNext = false
             }

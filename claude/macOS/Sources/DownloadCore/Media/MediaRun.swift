@@ -17,6 +17,8 @@ struct MediaRun: Sendable {
     private static let atOnce = 6
     private static let retries = 5
     private static let partLength: Int64 = 8 << 20
+    /// The list of the parts of a larger file would fill the memory.
+    private static let mostInParts: Int64 = 1 << 40
     private static let needsFFmpeg = DownloadFailure.joiningFailed(
         "The picture and the sound of this video are separate, and joining them needs FFmpeg. "
             + "Install it with Homebrew (brew install ffmpeg), then try again.")
@@ -91,7 +93,7 @@ struct MediaRun: Sendable {
         for piece in pieces {
             guard piece.isWholeFile else { result.append(piece); continue }
             let head = try await retrying { try await reader.head(piece.url) }
-            guard head.acceptsRanges, let size = head.size, size > 0 else { result.append(piece); continue }
+            guard head.acceptsRanges, let size = head.size, (1...Self.mostInParts).contains(size) else { result.append(piece); continue }
             for start in stride(from: 0, to: size, by: Int(Self.partLength)) {
                 var part = piece
                 part.range = start...min(start + Self.partLength, size) - 1

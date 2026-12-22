@@ -60,7 +60,8 @@ actor MediaProgress {
             if count.done == count.pieces { total += count.doneBytes; continue }
             if let known = count.knownSize { total += known; continue }
             guard count.doneSeconds > 0 else { return nil }
-            total += Int64(Double(count.doneBytes) / count.doneSeconds * count.seconds)
+            guard let guess = Int64(bytes: Double(count.doneBytes) / count.doneSeconds * count.seconds) else { return nil }
+            total += guess
         }
         return max(total, receivedBytes)
     }
