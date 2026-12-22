@@ -27,9 +27,7 @@ struct LoginView: View {
         switch target {
         case .pending(let id):
             guard let pending = manager.pending.first(where: { $0.id == id }) else { return nil }
-            let saved = manager.logins.filter { SitePattern($0.pattern).matches(pending.url) }
-                .max { SitePattern($0.pattern).specificity < SitePattern($1.pattern).specificity }
-            return File(name: pending.fileName, url: pending.url, savedLogin: saved)
+            return File(name: pending.fileName, url: pending.url, savedLogin: manager.logins.best(for: pending.url))
         case .download(let id):
             guard let item = manager.item(id) else { return nil }
             return File(name: item.fileName, url: item.url, savedLogin: manager.logins.first { $0.id == item.loginID })

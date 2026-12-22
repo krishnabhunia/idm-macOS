@@ -97,7 +97,7 @@ It does not remove the macOS warning on other Macs.
 | See speed and connections | Double-click a file that is not finished |
 | Go slower | **Speed limit** in the toolbar for all, or right-click a file and choose **Limit speed…** |
 | Continue after "URL expired" | **Refresh URL…**, then get the link again from its page |
-| Save a login for a site | **Settings > Site logins** |
+| Save a login for a site | **Settings > Site logins**. It is only sent encrypted. For a site without HTTPS, type `http://` in front of its name |
 | Remove a file from the list | Press Command-Delete. The app asks first, and also whether finished files go to the Trash |
 
 | Good to know | |

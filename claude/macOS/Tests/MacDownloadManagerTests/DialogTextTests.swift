@@ -111,7 +111,7 @@ import Testing
         file.canResume = false
         #expect(DialogText.note(file) == "1 connection, because the server allows no more.")
         file.state = .retrying(attempt: 2, of: 10, next: Date(), reason: .noConnection)
-        #expect(DialogText.note(file) == "No internet connection. Trying again, attempt 2 of 10.")
+        #expect(DialogText.note(file) == "No connection to the server. Trying again, attempt 2 of 10.")
     }
 
     @Test func connectionWithoutAKnownLength() {

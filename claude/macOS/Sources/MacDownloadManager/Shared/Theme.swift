@@ -77,7 +77,7 @@ enum Format {
         case .unexpectedReply(let text), .other(let text): text
         case .diskFull: "not enough disk space"
         case .cannotWrite(let text): "can't save the file: \(text)"
-        case .noConnection: "no internet connection"
+        case .noConnection: "no connection to the server"
         case .timedOut: "the server took too long to answer"
         case .hostNotFound: "server not found"
         case .fileChanged: "the file on the server has changed"

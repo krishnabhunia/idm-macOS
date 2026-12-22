@@ -63,10 +63,12 @@ private struct LoginForm: View {
         self.userName = login?.userName ?? ""
     }
 
-    /// "files.example.org" for "https://files.example.org/"
+    /// "files.example.org" for "https://files.example.org/". "http://" stays: without it the login is only sent encrypted.
     private var pattern: String {
+        let isHTTP = site.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("http://")
         let text = site.withoutScheme
-        return text.hasSuffix("/") ? String(text.dropLast()) : text
+        guard !text.isEmpty else { return "" }
+        return (isHTTP ? "http://" : "") + (text.hasSuffix("/") ? String(text.dropLast()) : text)
     }
 
     var body: some View {
