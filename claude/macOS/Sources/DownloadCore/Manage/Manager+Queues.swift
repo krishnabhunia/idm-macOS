@@ -40,7 +40,7 @@ extension DownloadManager {
         queues.removeAll { $0.id == id }
         queueRuns[id] = nil
         missedQueues.removeAll { $0 == id }
-        if settings.queueForLater == id { settings.queueForLater = DownloadQueue.mainID }
+        if settings.queueForLater == id { settings.queueForLater = nil }
         changed()
     }
 

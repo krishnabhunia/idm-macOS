@@ -84,7 +84,7 @@ import Testing
         #expect(bench.manager.queues.map(\.id) == [DownloadQueue.mainID])
         #expect(bench.manager.item(id)?.queueID == nil)
         #expect(bench.state(id) == .notStarted)
-        #expect(bench.manager.settings.queueForLater == DownloadQueue.mainID)
+        #expect(bench.manager.settings.queueForLater == nil)
         bench.manager.deleteQueue(DownloadQueue.mainID)
         #expect(bench.manager.queues.count == 1)
     }

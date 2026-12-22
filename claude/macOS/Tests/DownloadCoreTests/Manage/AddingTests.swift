@@ -183,6 +183,15 @@ import Testing
         #expect(bench.asked.map(\.id) == [first.id, first.id])
     }
 
+    @Test func downloadLaterDoesNotStartOnAFreshInstall() async throws {
+        let bench = Bench(asks: true)
+        let pending = await bench.manager.propose(bench.url("a.zip"))
+        let id = try #require(await bench.manager.confirm(pending, start: .later(queue: bench.manager.settings.queueForLater)))
+        #expect(bench.state(id)?.isActive == false)
+        #expect(bench.manager.item(id)?.queueID == nil)
+        #expect(bench.events(of: id).isEmpty)
+    }
+
     // MARK: Already in the list
 
     private func benchWithDuplicate(asks: Bool = true) async -> (Bench, old: UUID, pending: PendingDownload) {

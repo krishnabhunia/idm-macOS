@@ -185,7 +185,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// Set when the user ticks "Always do this" on board B4.
     public var duplicateChoice: DuplicateChoice?
     /// The queue last picked in "If you choose Download later, add it to". Nil means "No queue".
-    public var queueForLater: UUID? = DownloadQueue.mainID
+    public var queueForLater: UUID?
 
     public init() {}
 

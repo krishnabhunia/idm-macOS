@@ -132,14 +132,14 @@ public enum DownloadState: Codable, Hashable, Sendable {
     public var isFailed: Bool { if case .failed = self { true } else { false } }
 }
 
-/// What happens when this one file finishes (board B5, "When finished").
+/// What happens when this one file finishes (board B5, "When finished"). Nil means "as in Settings".
 public struct CompletionOptions: Codable, Hashable, Sendable {
-    public var showWindow: Bool
-    public var notify: Bool
-    public var playSound: Bool
+    public var showWindow: Bool?
+    public var notify: Bool?
+    public var playSound: Bool?
     public var openFile: Bool
 
-    public init(showWindow: Bool = true, notify: Bool = true, playSound: Bool = false, openFile: Bool = false) {
+    public init(showWindow: Bool? = nil, notify: Bool? = nil, playSound: Bool? = nil, openFile: Bool = false) {
         self.showWindow = showWindow
         self.notify = notify
         self.playSound = playSound
