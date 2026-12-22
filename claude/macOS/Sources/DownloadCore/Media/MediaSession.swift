@@ -48,10 +48,9 @@ final class HTTPMediaSession: MediaSession {
 
     init(proxy: ProxySettings, proxyPassword: String?, credential: Credential?, loginURL: URL?) {
         router = ReplyRouter(credential: credential, loginURL: loginURL)
-        // A queue of its own, because it may have to wait for the reader.
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        queue.underlyingQueue = DispatchQueue(label: "HTTPMediaSession")
+        queue.underlyingQueue = router.queue
         session = URLSession(configuration: HTTPSupport.configuration(proxy: proxy, proxyPassword: proxyPassword),
                              delegate: router, delegateQueue: queue)
     }
@@ -152,6 +151,9 @@ private final class Receiver: Sendable {
 }
 
 private final class ReplyRouter: NSObject, URLSessionDataDelegate, Sendable {
+    /// A queue of its own, because it may have to wait for the reader. Kept here, because an operation queue does not own it
+    /// and the session keeps its delegate until the last callback.
+    let queue = DispatchQueue(label: "HTTPMediaSession")
     private let receivers = Mutex<[Int: Receiver]>([:])
     private let credential: Credential?
     private let loginURL: URL?

@@ -32,6 +32,8 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     private let room = DispatchSemaphore(value: 0)
     private var state = State()
     private var session: URLSession!
+    /// A queue of its own, because it may have to wait for the reader. Kept here: an operation queue does not own it.
+    private let callbacks = DispatchQueue(label: "HTTPConnection")
 
     /// `credential` is only ever sent to the server of `request.url`.
     init(_ request: TransferRequest) {
@@ -40,8 +42,7 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         super.init()
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
-        // A queue of its own, because it may have to wait for the reader.
-        queue.underlyingQueue = DispatchQueue(label: "HTTPConnection")
+        queue.underlyingQueue = callbacks
         session = URLSession(configuration: HTTPSupport.configuration(proxy: request.proxy, proxyPassword: request.proxyPassword),
                              delegate: self, delegateQueue: queue)
     }
