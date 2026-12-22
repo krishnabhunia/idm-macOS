@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>IDM for Safari</title>
+<style>
+  :root { color-scheme:light dark; font:13px system-ui; }
+  body { margin:14px; width:230px; display:grid; gap:10px; }
+  label { display:flex; align-items:center; gap:6px; }
+  input { margin:0; }
+  button { font:inherit; padding:4px; }
+  small { opacity:.78; line-height:1.4; }
+</style>
+<strong>IDM for Safari</strong>
+<button type="button" id="media">Media found</button>
+<label><input type="checkbox" id="automatic">Ask about direct downloads</label>
+<label id="menu"><input type="checkbox" id="manual">Show “Download with IDM” on links</label>
+<small>Keep IDM open and allow Safari in IDM Settings. Changes apply only to sites you allow in Safari.</small>
+<script src="popup.js"></script>
+</html>
