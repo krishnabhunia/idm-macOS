@@ -311,4 +311,24 @@ import Testing
         await bench.manager.proposeMedia(found.id, variantID: "v1")
         #expect(bench.asked.first?.duplicateOf == bench.manager.items[0].id)
     }
+
+    /// They have the same size, come from the same page, and often from different servers.
+    @Test(arguments: [("https://s2.example.net/movie.part2.rar", "\"2\""), ("https://example.org/movie.part2.rar", nil)] as [(String, String?)])
+    func anotherPartOfAnArchiveNeverContinuesAnExpiredOne(second: String, etag: String?) async throws {
+        let bench = Bench(asks: true)
+        bench.manager.settings.smallestCaptureMB = 0
+        let page = bench.url("course"), first = bench.address("movie.part1.rar")
+        bench.transfer.answer(first, .success(FakeTransfer.file(first, etag: etag == nil ? nil : "\"1\"")))
+        bench.transfer.answer(second, .success(FakeTransfer.file(second, etag: etag)))
+        let id = bench.manager.addBatch([bench.manager.batchEntry(for: bench.url("movie.part1.rar"))], folder: nil, categoryID: nil,
+                                        start: .now, context: .init(sourcePage: page))[0]
+        await bench.receive("movie.part1.rar", 470)
+        await bench.fail("movie.part1.rar", .forbidden)
+        #expect(bench.state(id) == .urlExpired)
+        let part2 = CapturedDownload(url: try #require(URL(string: second)), fileName: "movie.part2.rar", size: 1000, page: page)
+        #expect(await bench.manager.offer(part2, browser: "Chrome") == nil)
+        #expect(bench.asked.count == 1)
+        #expect(bench.manager.item(id)?.url == bench.url("movie.part1.rar"))
+        #expect(bench.state(id) == .urlExpired)
+    }
 }

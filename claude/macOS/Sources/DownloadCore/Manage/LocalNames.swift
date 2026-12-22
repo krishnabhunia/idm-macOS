@@ -19,23 +19,26 @@ actor FileMover {
     func move(_ file: URL, to folder: URL, named name: String, makeRoom: @MainActor () -> Void = {}) async throws -> URL {
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
-        var file = file
+        var file = file, source: URL?
         if Self.volume(of: file) != Self.volume(of: folder) {
             // Copied under a hidden name first, so an unfinished file never shows up in the folder.
-            let (source, copy) = (file, folder.appendingPathComponent("." + file.lastPathComponent))
+            let (original, copy) = (file, folder.appendingPathComponent("." + file.lastPathComponent))
             try await Task.detached {
                 try? FileManager.default.removeItem(at: copy)
-                do { try FileManager.default.copyItem(at: source, to: copy) } catch {
+                do { try FileManager.default.copyItem(at: original, to: copy) } catch {
                     try? FileManager.default.removeItem(at: copy)
                     throw error
                 }
-                try? FileManager.default.removeItem(at: source)
             }.value
-            file = copy
+            (file, source) = (copy, original)
         }
         await makeRoom()
         let target = folder.appendingPathComponent(FileNames.unique(name, in: folder))
-        try files.moveItem(at: file, to: target)
+        do { try files.moveItem(at: file, to: target) } catch {
+            if source != nil { try? files.removeItem(at: file) }
+            throw error
+        }
+        if let source { try? files.removeItem(at: source) }
         return target
     }
 

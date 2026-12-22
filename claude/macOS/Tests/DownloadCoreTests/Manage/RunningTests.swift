@@ -448,4 +448,20 @@ import Testing
         await bench.until("failed", { bench.state(id) == .failed(.forbidden) })
         #expect(await bench.manager.refreshURL(id, with: bench.url("new.m3u8")) == .failed(.unsupportedMedia("a stream can't go on from a new URL")))
     }
+
+    @Test func aFileThatCannotGetItsNameOnAnotherDiskIsNotFetchedAgain() async throws {
+        let bench = Bench()
+        let disk = try SecondVolume()
+        defer { disk.remove() }
+        let other = disk.folder.appendingPathComponent("manager-\(UUID())", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: other) }
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        // `unique` does not see a link that leads nowhere, but it is in the way.
+        try FileManager.default.createSymbolicLink(atPath: other.appendingPathComponent("a.zip").path, withDestinationPath: "/nowhere/x")
+        let id = bench.manager.addBatch([bench.manager.batchEntry(for: bench.url("a.zip"))], folder: other, categoryID: nil, start: .now)[0]
+        await bench.finish("a.zip")
+        await bench.until("failed", { bench.state(id)?.isFailed == true && bench.manager.runs.isEmpty })
+        #expect(bench.partExists(id))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: other.path) == ["a.zip"], "no hidden copy stays behind")
+    }
 }

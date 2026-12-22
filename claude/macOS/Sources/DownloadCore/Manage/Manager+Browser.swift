@@ -31,7 +31,8 @@ extension DownloadManager {
             return drop(new, .onlyBrowserCanFetch)
         }
         guard isWanted || result.totalBytes ?? .max >= smallestCapture else { return drop(new, .leftToBrowser) }
-        if let expired, await use(result, of: url, context: context, for: expired) == .continued { return drop(new, nil) }
+        if let expired, isSurelyTheSame(result, named: name ?? LocalNames.name(from: url), for: expired),
+           await use(result, of: url, context: context, for: expired) == .continued { return drop(new, nil) }
         // A second click may have been faster.
         if isAlreadyHere(url) { return drop(new, nil) }
         if let open = pending.firstIndex(where: { $0.url == url && $0.media == nil }) {
@@ -85,6 +86,12 @@ extension DownloadManager {
         return ((asked + expired).first { $0.fileName == name } ?? (asked + expired).first {
             page != nil && $0.context.sourcePage == page && $0.receivedBytes > 0 && LocalNames.fileType($0.fileName) == LocalNames.fileType(name)
         })?.id
+    }
+
+    /// Parts of one archive have the same size, so under another name only the same strong ETag proves the same file.
+    private func isSurelyTheSame(_ new: ProbeResult, named name: String, for id: UUID) -> Bool {
+        guard let item = item(id), item.fileName != name, id != awaitsNewURL else { return true }
+        return item.checkpoint?.validator.hasStrongETag == true && item.checkpoint?.validator.etag == new.validator.etag
     }
 
     /// Nil when the server does not answer in time or refuses.
