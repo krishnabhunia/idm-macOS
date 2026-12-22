@@ -27,7 +27,7 @@ struct DownloadRow: Identifiable, Equatable, Sendable {
     init(_ item: DownloadItem, queue: DownloadQueue?, category: DownloadCategory?) {
         id = item.id
         fileName = item.fileName
-        symbol = (category?.symbol).map(\.systemImage) ?? "doc"
+        symbol = category?.symbol.systemImage ?? "doc"
         queueName = item.state.isFinished ? "" : queue.map { Self.shortName($0.name) } ?? ""
         size = item.totalBytes ?? -1
         sizeText = Format.size(item.totalBytes, isEstimate: item.sizeIsEstimate)

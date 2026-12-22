@@ -363,5 +363,3 @@ private extension BrowserKind {
         }
     }
 }
-
-func todo(_ name: String = #function) -> Never { fatalError("Not written yet: \(name)") }

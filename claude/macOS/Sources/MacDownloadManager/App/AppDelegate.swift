@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func observe() {
         observers = [
-            StateObserver { [model] in LoginItem.set(model.manager.settings.opensAtLogin) },
+            StateObserver { [model] in try? LoginItem.set(model.manager.settings.opensAtLogin) },
             StateObserver { [model, windows] in
                 // Changes every second. The window opens only once, so it doesn't keep jumping to the front.
                 if model.manager.countdown == nil {

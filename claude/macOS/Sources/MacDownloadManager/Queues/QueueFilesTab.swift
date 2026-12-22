@@ -35,7 +35,7 @@ struct QueueFilesTab: View {
                 Label {
                     Text(item.fileName).lineLimit(1).truncationMode(.middle)
                 } icon: {
-                    Image(systemName: (model.manager.category(item.categoryID)?.symbol).toolSymbol).foregroundStyle(Theme.accent)
+                    Image(systemName: model.manager.category(item.categoryID)?.symbol.systemImage ?? "doc").foregroundStyle(Theme.accent)
                 }
                 .help(item.fileName)
             }

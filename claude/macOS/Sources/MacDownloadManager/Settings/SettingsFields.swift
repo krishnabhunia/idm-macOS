@@ -207,21 +207,6 @@ enum FolderPanel {
     }
 }
 
-extension DownloadCategory.Symbol? {
-    /// The icon beside a file or a category in these windows.
-    var toolSymbol: String {
-        switch self {
-        case .compressed: "archivebox"
-        case .documents: "doc.text"
-        case .music: "music.note"
-        case .programs: "square.grid.2x2"
-        case .video: "play.rectangle"
-        case .custom: "folder"
-        case nil: "doc"
-        }
-    }
-}
-
 // MARK: Bindings to parts of the settings
 
 extension Int {

@@ -28,6 +28,12 @@ struct StatusView: View {
             .frame(minWidth: 440, idealWidth: 515, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .monospacedDigit()
         }
+        .onChange(of: model.statusTabRequest, initial: true) {
+            // "Limit speed…" in the list asks for this tab.
+            guard model.statusTabRequest == id else { return }
+            tab = .speed
+            model.statusTabRequest = nil
+        }
     }
 
     private var tabs: some View {

@@ -13,7 +13,7 @@ struct CategorySettings: View {
                 Label {
                     Text(category.name).lineLimit(1)
                 } icon: {
-                    Image(systemName: Optional(category.symbol).toolSymbol).foregroundStyle(Theme.accent)
+                    Image(systemName: category.symbol.systemImage).foregroundStyle(Theme.accent)
                 }
             }
             .width(min: 90, ideal: 118)

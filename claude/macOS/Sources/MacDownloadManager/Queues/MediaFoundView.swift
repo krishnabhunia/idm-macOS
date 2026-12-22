@@ -13,7 +13,7 @@ struct MediaFoundView: View {
             table(found)
                 .frame(minHeight: 246)
                 .overlay { if found.isEmpty { Hint("Nothing found yet.").allowsHitTesting(false) } }
-            if FFmpegJoiner.installedURL == nil, found.contains(where: { choice(for: $0)?.container == "ts" }) {
+            if FFmpegJoiner.installedURL() == nil, found.contains(where: { choice(for: $0)?.container == "ts" }) {
                 Hint("This Mac has no FFmpeg, so some of these videos are saved as .ts instead of .mp4. "
                     + "If you use Homebrew, “brew install ffmpeg” adds it.")
             }
