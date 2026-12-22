@@ -124,4 +124,47 @@ import Testing
         #expect(bench.transfer.runs.last?.checkpoint == nil)
         #expect(bench.manager.items[0].receivedBytes == 0)
     }
+
+    // MARK: Damaged and unanswered
+
+    private func files(_ folder: URL) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+    private func keptAside(_ bench: Bench) -> [String] {
+        files(bench.folder).filter { $0.hasPrefix("Parts-damaged-") }.flatMap { files(bench.folder.appendingPathComponent($0)) }
+    }
+
+    @Test func unfinishedDataOfADamagedFileIsKept() async throws {
+        let bench = Bench()
+        let id = bench.add("a.zip")[0]
+        await bench.receive("a.zip", 400)
+        await bench.manager.shutdown()
+        try Data("{ not json".utf8).write(to: stateFile(bench))
+        await bench.relaunch()
+        #expect(bench.manager.items.isEmpty)
+        #expect(keptAside(bench) == ["\(id).part"])
+        await bench.relaunch()
+        #expect(keptAside(bench) == ["\(id).part"], "the next launch leaves it alone too")
+    }
+
+    @Test func oneDamagedEntryDoesNotDropTheOthers() async throws {
+        let bench = Bench()
+        let night = bench.manager.addQueue(named: "Night queue")
+        let ids = bench.add("a.zip", "b.zip") + bench.add("n.zip", to: night)
+        await bench.receive("a.zip", 300)
+        await bench.receive("b.zip", 400)
+        await bench.manager.shutdown()
+        var state = try JSONSerialization.jsonObject(with: Data(contentsOf: stateFile(bench))) as! [String: Any]
+        var items = state["items"] as! [[String: Any]], queues = state["queues"] as! [[String: Any]]
+        items[0]["fileName"] = nil
+        queues[1]["name"] = nil
+        (state["items"], state["queues"]) = (items, queues)
+        try JSONSerialization.data(withJSONObject: state).write(to: stateFile(bench))
+        await bench.relaunch()
+        #expect(bench.manager.items.map(\.id) == Array(ids[1...]))
+        #expect(bench.manager.item(ids[2])?.queueID == nil, "its queue is gone")
+        #expect(bench.manager.queues.map(\.id) == [DownloadQueue.mainID])
+        #expect(files(bench.folder).contains { $0.hasPrefix("state-damaged-") })
+        #expect(keptAside(bench) == ["\(ids[0]).part"])
+        await bench.untilRunning("b.zip")
+        #expect(bench.transfer.runs.last?.checkpoint?.receivedBytes == 400)
+    }
 }
