@@ -5,21 +5,23 @@ import SwiftUI
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @State private var isDropTarget = false
+    @AppStorage("sidebarWidth") private var sidebarWidth = 200.0
+
+    static let smallestSize = CGSize(width: 640, height: 360)
 
     var body: some View {
         VStack(spacing: 0) {
-            HSplitView {
-                SidebarView()
-                    .frame(minWidth: 150, idealWidth: 200, maxWidth: 340)
+            HStack(spacing: 0) {
+                SidebarView().frame(width: sidebarWidth)
+                SidebarEdge(width: $sidebarWidth)
                 Group {
                     if model.manager.items.isEmpty { FirstRunView() } else { DownloadTable() }
                 }
-                .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
             StatusBar()
         }
-        .frame(minWidth: 640, minHeight: 360)
         .overlay {
             if isDropTarget { Rectangle().strokeBorder(Theme.accent, lineWidth: 3).allowsHitTesting(false) }
         }
@@ -37,6 +39,44 @@ struct MainView: View {
         let visible = model.sidebar.files(in: model.manager.items, matching: model.searchText)
         model.selection.formIntersection(visible.map(\.id))
     }
+}
+
+/// The line between the sidebar and the list. Dragging it changes the width of the sidebar.
+/// `HSplitView` gives the sidebar its largest width, not the one on the board.
+private struct SidebarEdge: View {
+    @Binding var width: Double
+    @State private var widthBefore: Double?
+
+    private static let widths = 150.0...300.0
+
+    var body: some View {
+        Divider()
+            .overlay {
+                Color.clear.frame(width: 9).contentShape(.rect)
+                    .pointerStyle(.columnResize)
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                        .onChanged { drag in
+                            let before = widthBefore ?? width
+                            widthBefore = before
+                            set(before + drag.translation.width)
+                        }
+                        .onEnded { _ in widthBefore = nil })
+            }
+            // Its easy-to-grab part lies over the edges of both neighbours.
+            .zIndex(1)
+            .accessibilityElement()
+            .accessibilityLabel("Width of the sidebar")
+            .accessibilityValue("\(Int(width))")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: set(width + 20)
+                case .decrement: set(width - 20)
+                @unknown default: break
+                }
+            }
+    }
+
+    private func set(_ new: Double) { width = min(max(new, Self.widths.lowerBound), Self.widths.upperBound).rounded() }
 }
 
 /// Board B3.

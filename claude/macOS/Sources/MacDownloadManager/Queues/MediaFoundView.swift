@@ -23,7 +23,7 @@ struct MediaFoundView: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 760, minHeight: 435)
+        .frame(minWidth: 760, idealWidth: 760, minHeight: 435, idealHeight: 435)
     }
 
     private func table(_ found: [FoundMedia]) -> some View {

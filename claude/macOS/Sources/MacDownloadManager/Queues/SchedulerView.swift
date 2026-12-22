@@ -33,7 +33,7 @@ struct SchedulerView: View {
                 .id(queue.id)
             }
         }
-        .frame(minWidth: 700, minHeight: 510)
+        .frame(minWidth: 700, idealWidth: 700, minHeight: 510, idealHeight: 510)
         .onChange(of: model.manager.queues.map(\.id)) { old, new in
             if let added = new.first(where: { !old.contains($0) }) { picked = added }
         }

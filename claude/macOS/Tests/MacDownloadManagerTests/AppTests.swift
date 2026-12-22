@@ -157,6 +157,41 @@ private final class WindowRecorder: WindowOpening {
         #expect(!window.isVisible)
     }
 
+    /// Views that size their own window ended the app on a screen without half points.
+    @Test func aWindowGetsAWholeSizeFromTheApp() async throws {
+        _ = NSApplication.shared
+        for prompt in [Prompt.fileInfo(pending: Samples.pendingFile), .confirmRemove([Samples.dataset]), .status(Samples.ubuntu)] {
+            let model = Samples.model(), windows = WindowManager(model: model)
+            let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+            windows.open(prompt)
+            let window = try #require(NSApp.windows.first { $0 is PromptWindow && !before.contains(ObjectIdentifier($0)) })
+            #expect(window.contentViewController is PromptContent)
+            for _ in 1...3 {
+                try await Task.sleep(for: .milliseconds(50))
+                window.layoutIfNeeded()
+                let size = window.frame.size
+                #expect(size.width > 300 && size.height > 100, "\(prompt): \(size)")
+                #expect(size.width == size.width.rounded() && size.height == size.height.rounded(), "\(prompt): \(size)")
+            }
+            window.close()
+            withExtendedLifetime(windows) {}
+        }
+    }
+
+    /// The warning about sleep is one long sentence, which must not make the window as wide as itself.
+    @Test func longTextDoesNotWidenTheScheduler() async throws {
+        _ = NSApplication.shared
+        let model = Samples.model(), windows = WindowManager(model: model)
+        model.sidebar = .queue(Samples.night)
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+        windows.open(.scheduler)
+        let window = try #require(NSApp.windows.first { $0 is PromptWindow && !before.contains(ObjectIdentifier($0)) })
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(window.frame.width <= 720, "\(window.frame)")
+        window.close()
+        withExtendedLifetime(windows) {}
+    }
+
     @Test func sameURLAgainKeepsTheStepTheUserIsAt() {
         _ = NSApplication.shared
         let model = Samples.model(), windows = WindowManager(model: model)

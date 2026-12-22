@@ -19,10 +19,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         super.init(window: window)
 
-        let controller = NSHostingController(rootView: MainView().tint(Theme.accentFill).environment(model))
-        controller.sizingOptions = [.minSize]
-        controller.sceneBridgingOptions = []
-        window.contentViewController = controller
+        window.contentViewController = HostedContent(MainView().tint(Theme.accentFill).environment(model))
+        window.contentMinSize = MainView.smallestSize
         window.title = AppIdentity.displayName
         window.isReleasedWhenClosed = false
         window.isRestorable = false

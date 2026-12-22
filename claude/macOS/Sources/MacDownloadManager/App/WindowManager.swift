@@ -63,14 +63,15 @@ final class WindowManager: NSObject, WindowOpening, NSWindowDelegate {
     private func show(_ prompt: Prompt, topLeft: NSPoint?) {
         let window = PromptWindow(contentRect: .zero, styleMask: prompt.style.mask, backing: .buffered, defer: true)
         let entry = Entry(prompt: prompt, window: window)
-        window.contentViewController = hostingController(for: entry)
+        let content = content(for: entry)
+        window.contentViewController = content
         prompt.style.apply(to: window)
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.tabbingMode = .disallowed
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.delegate = self
-        if let content = window.contentView { window.setContentSize(content.fittingSize) }
+        content.fit(window)
         window.setFrameTopLeftPoint(topLeft ?? freeCorner(for: window.frame.size))
         entries[prompt.windowKey] = entry
         entry.titleObserver = StateObserver { [weak self, weak entry] in
@@ -81,17 +82,13 @@ final class WindowManager: NSObject, WindowOpening, NSWindowDelegate {
         bringToFront(entry)
     }
 
-    private func hostingController(for entry: Entry) -> NSViewController {
+    private func content(for entry: Entry) -> PromptContent {
         let view = PromptView(prompt: entry.prompt)
             .tint(Theme.accentFill)
             .environment(model)
             .environment(\.closePrompt, { [weak entry] in entry?.window.close() })
             .environment(\.setPromptTitle, { [weak self, weak entry] title in self?.rename(entry, to: title) })
-        let controller = NSHostingController(rootView: view)
-        controller.sizingOptions = [.minSize, .preferredContentSize, .maxSize]
-        controller.sceneBridgingOptions = []
-        if entry.prompt.style == .alert { controller.safeAreaRegions = [] }
-        return controller
+        return PromptContent(view, isResizable: entry.prompt.style == .window)
     }
 
     private func rename(_ entry: Entry?, to title: String) {
@@ -108,7 +105,7 @@ final class WindowManager: NSObject, WindowOpening, NSWindowDelegate {
         let main = mainWindow.window.flatMap { $0.isVisible ? $0 : nil }
         let screen = (main?.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         let area = main?.frame ?? screen
-        var corner = NSPoint(x: area.midX - size.width / 2, y: area.midY + size.height / 2)
+        var corner = NSPoint(x: (area.midX - size.width / 2).rounded(), y: (area.midY + size.height / 2).rounded())
         while entries.values.contains(where: { abs($0.window.frame.minX - corner.x) < 12 && abs($0.window.frame.maxY - corner.y) < 12 }) {
             corner.x += 24
             corner.y -= 24
@@ -187,7 +184,8 @@ private extension PromptStyle {
         switch self {
         case .window: [.titled, .closable, .miniaturizable, .resizable]
         case .dialog: [.titled, .closable]
-        case .alert: [.titled, .fullSizeContentView]
+        // Its close button is hidden, but Command-W works, the same as Escape.
+        case .alert: [.titled, .closable, .fullSizeContentView]
         }
     }
 
