@@ -20,22 +20,46 @@ extension DownloadManager {
         var new = newPending(url, origin: .browser(browser), context: context, name: name)
         if let login { remember(login, for: new.id, at: url, saves: false) }
         // The user went back to the page to get a new URL for this one.
-        let expired = expiredItem(named: name ?? LocalNames.name(from: url), page: download.page)
+        let expired = expiredItem(named: name ?? LocalNames.name(from: url), at: url, page: download.page)
         let isWanted = download.askedByUser || expired != nil
+        // Firefox may know only the type.
+        let typedName = name ?? FileNames.suggested(disposition: nil, url: url, mimeType: download.mimeType) ?? new.fileName
 
-        guard isWanted || isCaptured(download, name: new.fileName) else { return drop(new, .leftToBrowser) }
-        if let open = pending.first(where: { $0.url == url && $0.media == nil }) {
-            emit(.askAbout(open))
-            return drop(new, nil)
-        }
+        guard isWanted || isCaptured(download, name: typedName) else { return drop(new, .leftToBrowser) }
+        if isAlreadyHere(url) { return drop(new, nil) }
         guard let result = await probe(request(new.id, url: url, context: context)), isOffered(download, result) else {
             return drop(new, .onlyBrowserCanFetch)
         }
         guard isWanted || result.totalBytes ?? .max >= smallestCapture else { return drop(new, .leftToBrowser) }
         if let expired, await use(result, of: url, context: context, for: expired) == .continued { return drop(new, nil) }
+        // A second click may have been faster.
+        if isAlreadyHere(url) { return drop(new, nil) }
+        if let open = pending.firstIndex(where: { $0.url == url && $0.media == nil }) {
+            // The app could not check this URL by itself. With what the browser sent, it can.
+            let id = pending[open].id
+            checks[id] = nil
+            typedLogins[id] = typedLogins[new.id] ?? typedLogins[id]
+            pending[open].context = context
+            pending[open].origin = new.origin
+            apply(result, to: &pending[open])
+            emit(.askAbout(pending[open]))
+            fetchWhileAsking(id)
+            return drop(new, nil)
+        }
         apply(result, to: &new)
         await ask(about: new)
         return nil
+    }
+
+    /// The same URL is being asked about, or was added a moment ago: a double-click is one download.
+    private func isAlreadyHere(_ url: URL) -> Bool {
+        if let open = pending.first(where: { $0.url == url && $0.media == nil && !$0.isChecking && $0.problem == nil }) {
+            emit(.askAbout(open))
+            return true
+        }
+        return items.contains {
+            $0.url == url && $0.media == nil && now.timeIntervalSince($0.dateAdded) < 5 && ($0.state.isActive || $0.isInTurn || $0.state.isFinished)
+        }
     }
 
     private func drop(_ new: PendingDownload, _ reason: DeclineReason?) -> DeclineReason? {
@@ -50,10 +74,17 @@ extension DownloadManager {
             !settings.neverCaptureFrom.contains { site in addresses.contains(where: SitePattern(site).matches) }
     }
 
-    private func expiredItem(named name: String, page: URL?) -> UUID? {
-        let expired = items.filter { $0.state == .urlExpired }
-        return (expired.first { $0.fileName == name } ??
-            expired.first { page != nil && $0.context.sourcePage == page && LocalNames.fileType($0.fileName) == LocalNames.fileType(name) })?.id
+    /// The download this file may continue: with the same name from the same site, or with another name from the same page.
+    /// Then `use` still has to find that it is the same file, which it can only do for a renamed one that has some data.
+    private func expiredItem(named name: String, at url: URL, page: URL?) -> UUID? {
+        let asked = items.filter { $0.id == awaitsNewURL && $0.media == nil && !$0.state.isFinished }
+        let expired = items.filter { item in
+            let hosts = [item.url.host, item.context.sourcePage?.host].compactMap { $0?.lowercased() }
+            return item.state == .urlExpired && [url.host, page?.host].contains { hosts.contains($0?.lowercased() ?? "") }
+        }
+        return ((asked + expired).first { $0.fileName == name } ?? (asked + expired).first {
+            page != nil && $0.context.sourcePage == page && $0.receivedBytes > 0 && LocalNames.fileType($0.fileName) == LocalNames.fileType(name)
+        })?.id
     }
 
     /// Nil when the server does not answer in time or refuses.

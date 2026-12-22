@@ -139,6 +139,8 @@ public final class DownloadManager {
 
     /// Called on the main actor. Set once by the app.
     @ObservationIgnored public var onEvent: ((ManagerEvent) -> Void)?
+    /// The download whose "Refresh the URL" window is open. A browser may send its new URL. Set by the app.
+    @ObservationIgnored public var awaitsNewURL: UUID?
 
     @ObservationIgnored let dependencies: Dependencies
 

@@ -270,6 +270,26 @@ import Testing
         #expect(bench.manager.item(second.id)?.fileName == "a (2).pdf")
     }
 
+    @Test func aMissingFileIsNotOpened() async throws {
+        let bench = Bench()
+        bench.add("a.pdf")
+        await bench.finish("a.pdf")
+        bench.manager.settings.duplicateChoice = .openExisting
+        try FileManager.default.removeItem(at: bench.manager.items[0].fileURL)
+        await bench.manager.propose(bench.url("a.pdf"))
+        #expect(bench.asked.first?.duplicateOf == bench.manager.items[0].id)
+        #expect(bench.system.opened.isEmpty)
+    }
+
+    @Test func anUnfinishedDownloadIsNotOpenedEither() async {
+        let bench = Bench()
+        let old = bench.add("a.pdf")[0]
+        bench.manager.pause([old])
+        bench.manager.settings.duplicateChoice = .openExisting
+        await bench.manager.propose(bench.url("a.pdf"))
+        #expect(bench.asked.first?.duplicateOf == old)
+    }
+
     // MARK: Logins
 
     @Test func aSavedLoginIsUsedByItself() async throws {

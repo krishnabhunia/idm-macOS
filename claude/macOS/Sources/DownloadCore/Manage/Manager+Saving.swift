@@ -88,6 +88,13 @@ extension DownloadManager {
     /// Pauses transfers and saves. Call before quitting.
     public func shutdown() async {
         guard !isShuttingDown else { return }
+        // The browser has given these up, so they stay in the list until the user decides.
+        for open in pending where open.duplicateOf == nil {
+            guard case .browser = open.origin else { continue }
+            pending.removeAll { $0.id == open.id }
+            replacements[open.id] = nil
+            add(open, start: .later(queue: nil))
+        }
         isShuttingDown = true
         for open in pending { stopRun(open.id, .deletingData) }
         for id in runs.keys { stopRun(id, .keepingData) }

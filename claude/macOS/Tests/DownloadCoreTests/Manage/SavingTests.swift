@@ -167,4 +167,33 @@ import Testing
         await bench.untilRunning("b.zip")
         #expect(bench.transfer.runs.last?.checkpoint?.receivedBytes == 400)
     }
+
+    @Test func whatABrowserHandedOverSurvivesQuitting() async {
+        let bench = Bench(asks: true)
+        let download = CapturedDownload(url: bench.url("a.zip"), fileName: "a.zip", askedByUser: true)
+        #expect(await bench.manager.offer(download, browser: "Chrome") == nil)
+        await bench.receive("a.zip", 300)
+        await bench.manager.propose(bench.url("typed.zip"))
+        await bench.untilRunning("typed.zip")
+        await bench.relaunch()
+        #expect(bench.manager.items.map(\.fileName) == ["a.zip"])
+        #expect(bench.manager.items.first?.state == .paused)
+        #expect(bench.manager.items.first?.receivedBytes == 300)
+        #expect(bench.transfer.runs.count == 2, "nobody asked for it to start")
+    }
+
+    @Test func quittingNeverReplacesAnUnfinishedDownload() async {
+        let bench = Bench()
+        let old = bench.add("a.zip")[0]
+        await bench.receive("a.zip", 300)
+        bench.manager.pause([old])
+        bench.manager.settings.showsFileInfo = true
+        let download = CapturedDownload(url: bench.url("a.zip"), fileName: "a.zip", askedByUser: true)
+        bench.clock.now += 60
+        #expect(await bench.manager.offer(download, browser: "Chrome") == nil)
+        _ = bench.manager.resolveDuplicate(bench.manager.pending[0].id, choice: .replace, always: false)
+        await bench.relaunch()
+        #expect(bench.manager.items.count == 2)
+        #expect(bench.manager.item(old)?.receivedBytes == 300)
+    }
 }

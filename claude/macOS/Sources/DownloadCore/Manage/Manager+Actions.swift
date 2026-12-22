@@ -109,7 +109,9 @@ extension DownloadManager {
         guard oldSize == newSize else { return false }
         // Another server may name the same file differently, so its labels say nothing.
         guard let old, let oldHost = item.checkpoint?.finalURL.host, oldHost == new.finalURL.host else { return true }
-        if old.hasStrongETag, new.validator.hasStrongETag { return sameETag }
+        // Weak ETags that differ show a change. The same one proves nothing.
+        if let oldTag = old.etag, let newTag = new.validator.etag, oldTag.trimmingPrefix("W/") != newTag.trimmingPrefix("W/") { return false }
+        if sameETag { return true }
         guard let oldDate = old.lastModified, let newDate = new.validator.lastModified else { return true }
         return oldDate == newDate
     }

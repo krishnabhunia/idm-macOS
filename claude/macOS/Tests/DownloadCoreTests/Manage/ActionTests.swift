@@ -163,6 +163,16 @@ import Testing
         #expect(await bench.manager.refreshURL(id, with: URL(string: mirror)!) == .continued)
     }
 
+    @Test func anotherWeakETagIsAnotherFileToo() async {
+        let bench = Bench()
+        bench.transfer.answer(bench.address("a.zip"), .success(FakeTransfer.file(bench.address("a.zip"), etag: "W/\"1\"")))
+        let id = await expired(bench)
+        bench.transfer.answer(bench.address("new.zip"), .success(FakeTransfer.file(bench.address("new.zip"), etag: "W/\"2\"")))
+        #expect(await bench.manager.refreshURL(id, with: bench.url("new.zip")) == .differentFile(newSize: 1000))
+        bench.transfer.answer(bench.address("new.zip"), .success(FakeTransfer.file(bench.address("new.zip"), etag: "\"1\"")))
+        #expect(await bench.manager.refreshURL(id, with: bench.url("new.zip")) == .continued)
+    }
+
     @Test func aFailedCheckChangesNothing() async {
         let bench = Bench()
         let id = await expired(bench)

@@ -97,6 +97,140 @@ import Testing
         #expect(bench.transfer.runs.last?.checkpoint?.receivedBytes == 470)
     }
 
+    /// An expired download from the page `/course`.
+    private func expired(_ bench: Bench, _ name: String, received: Int64 = 0) async -> UUID {
+        bench.manager.settings.showsFileInfo = false
+        // Refused at the first try, its size stays unknown.
+        if received == 0 { bench.transfer.answer(bench.address(name), .failure(.forbidden)) }
+        let entry = bench.manager.batchEntry(for: bench.url(name))
+        let id = bench.manager.addBatch([entry], folder: nil, categoryID: nil, start: .now, context: .init(sourcePage: bench.url("course")))[0]
+        if received > 0 {
+            await bench.receive(name, received)
+            await bench.fail(name, .forbidden)
+        }
+        await bench.until("expired", { bench.state(id) == .urlExpired })
+        bench.manager.settings.showsFileInfo = true
+        return id
+    }
+
+    @Test func anotherFileOfTheSamePageIsANewDownload() async {
+        let bench = Bench()
+        let id = await expired(bench, "slides-01.zip")
+        #expect(await offer(bench, "data.zip", page: bench.url("course")) == .onlyBrowserCanFetch, "the size does not agree")
+        serve(bench, "data.zip")
+        #expect(await offer(bench, "data.zip", page: bench.url("course")) == nil)
+        #expect(bench.asked.map(\.fileName) == ["data.zip"])
+        #expect(bench.state(id) == .urlExpired)
+        #expect(bench.manager.item(id)?.url == bench.url("slides-01.zip"))
+    }
+
+    @Test func aRenamedFileOfTheSamePageGoesOn() async {
+        let bench = Bench()
+        let id = await expired(bench, "slides-01.zip", received: 470)
+        serve(bench, "x1y2.zip", size: 1000)
+        #expect(await offer(bench, "x1y2.zip", size: 1000, page: bench.url("course")) == nil)
+        #expect(bench.asked.isEmpty)
+        #expect(bench.manager.item(id)?.url == bench.url("x1y2.zip"))
+    }
+
+    @Test(arguments: [Int64(0), 470]) func anotherSiteCannotTakeOverAnExpiredDownload(_ received: Int64) async {
+        let bench = Bench()
+        let id = await expired(bench, "a.zip", received: received)
+        let evil = "http://evil.example.net/a.zip"
+        bench.transfer.answer(evil, .success(FakeTransfer.file(evil, size: 1000, etag: "\"other\"")))
+        bench.manager.settings.smallestCaptureMB = 0
+        let download = CapturedDownload(url: URL(string: evil)!, fileName: "a.zip", size: 1000, page: URL(string: "http://evil.example.net/"))
+        #expect(await bench.manager.offer(download, browser: "Chrome") == nil)
+        #expect(bench.asked.count == 1)
+        #expect(bench.manager.item(id)?.url == bench.url("a.zip"))
+        #expect(bench.state(id) == .urlExpired)
+    }
+
+    @Test func aPausedDownloadIsRefreshedOnlyWhileTheUserAsksForIt() async {
+        let bench = Bench()
+        let id = bench.add("a.zip")[0]
+        await bench.receive("a.zip", 470)
+        bench.manager.pause([id])
+        bench.manager.settings.showsFileInfo = true
+        serve(bench, "new", size: 1000)
+        serve(bench, "newer", size: 1000)
+        func offer(_ url: String) async -> DeclineReason? {
+            await bench.manager.offer(CapturedDownload(url: bench.url(url), fileName: "a.zip", size: 1000, askedByUser: true), browser: "Chrome")
+        }
+        #expect(await offer("new") == nil)
+        #expect(bench.asked.count == 1)
+        bench.manager.awaitsNewURL = id
+        #expect(await offer("newer") == nil)
+        #expect(bench.asked.count == 1)
+        #expect(bench.manager.item(id)?.url == bench.url("newer"))
+        await bench.untilRunning("newer")
+        #expect(bench.transfer.runs.last?.checkpoint?.receivedBytes == 470)
+    }
+
+    @Test func theBrowsersCookiesHelpAQuestionThatFailed() async throws {
+        let bench = Bench(asks: true)
+        bench.transfer.answer(bench.address("a.zip"), .failure(.forbidden))
+        let first = await bench.manager.propose(bench.url("a.zip"))
+        #expect(first.problem == .forbidden)
+        #expect(await offer(bench, "a.zip") == .onlyBrowserCanFetch, "the app cannot fetch it either")
+        serve(bench, "a.zip")
+        #expect(await offer(bench, "a.zip") == nil)
+        let open = try #require(bench.manager.pending.first)
+        #expect(bench.manager.pending.count == 1 && open.id == first.id)
+        #expect(open.problem == nil && open.totalBytes == 2_000_000)
+        #expect(open.context.cookies == "session=1")
+        #expect(open.origin == .browser("Chrome"))
+        #expect(bench.asked.last?.id == first.id)
+        await bench.until("fetches", { bench.transfer.runs.count == 1 })
+        #expect(bench.transfer.runs[0].context.cookies == "session=1")
+    }
+
+    @Test(arguments: [true, false]) func aDoubleClickIsOneDownload(_ asks: Bool) async {
+        let bench = Bench(asks: asks)
+        serve(bench, "a.zip")
+        bench.transfer.delay(bench.address("a.zip"), milliseconds: 30)
+        async let first = offer(bench, "a.zip")
+        async let second = offer(bench, "a.zip")
+        let answers = await [first, second]
+        #expect(answers == [nil, nil])
+        #expect(bench.manager.pending.count == (asks ? 1 : 0))
+        #expect(bench.manager.items.count == (asks ? 0 : 1))
+        #expect(bench.asked.allSatisfy { $0.duplicateOf == nil })
+        await bench.until("fetches", { bench.transfer.runs.count == 1 })
+        #expect(await offer(bench, "a.zip") == nil)
+        await bench.settle()
+        #expect(bench.transfer.runs.count == 1)
+        #expect(bench.manager.pending.count + bench.manager.items.count == 1)
+    }
+
+    @Test func theSameFileLaterIsAskedAbout() async {
+        let bench = Bench()
+        serve(bench, "a.zip")
+        #expect(await offer(bench, "a.zip") == nil)
+        bench.clock.now += 60
+        #expect(await offer(bench, "a.zip") == nil)
+        #expect(bench.asked.first?.duplicateOf == bench.manager.items[0].id)
+    }
+
+    @Test func theTypeCountsWhenTheBrowserKnowsNoName() async {
+        let bench = Bench(asks: true)
+        serve(bench, "download?id=3", type: "application/zip")
+        let download = CapturedDownload(url: bench.url("download?id=3"), mimeType: "application/zip", size: 2_000_000)
+        #expect(await bench.manager.offer(download, browser: "Firefox") == nil)
+    }
+
+    @Test func alwaysOpeningTheOldFileNeverLosesADownload() async throws {
+        let bench = Bench()
+        serve(bench, "a.zip")
+        bench.add("a.zip")
+        await bench.finish("a.zip")
+        bench.clock.now += 60
+        bench.manager.settings.duplicateChoice = .openExisting
+        try FileManager.default.removeItem(at: bench.manager.items[0].fileURL)
+        #expect(await offer(bench, "a.zip") == nil)
+        #expect(bench.asked.count == 1 && bench.system.opened.isEmpty)
+    }
+
     @Test func captureRulesComeFromSettings() {
         let bench = Bench()
         bench.manager.settings.smallestCaptureMB = 3

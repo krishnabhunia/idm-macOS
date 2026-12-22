@@ -139,7 +139,7 @@ extension DownloadManager {
     func ask(about new: PendingDownload) async -> PendingDownload {
         var new = new
         new.duplicateOf = items.first { $0.url == new.url && $0.media?.source == new.media?.source }?.id
-        if new.duplicateOf != nil, let choice = settings.duplicateChoice {
+        if let old = new.duplicateOf.flatMap(item), let choice = settings.duplicateChoice, choice != .openExisting || hasFile(old) {
             guard let resolved = apply(choice, to: new) else {
                 forgetPending(new.id)
                 return new
@@ -154,6 +154,10 @@ extension DownloadManager {
         emit(.askAbout(new))
         if new.isChecking { await check(new.id) } else { fetchWhileAsking(new.id) }
         return pending.first { $0.id == new.id } ?? new
+    }
+
+    private func hasFile(_ item: DownloadItem) -> Bool {
+        item.state.isFinished && FileManager.default.fileExists(atPath: item.fileURL.path)
     }
 
     /// Fills in what the server says about the file.
@@ -197,7 +201,7 @@ extension DownloadManager {
     }
 
     /// Starts fetching while "Download file info" is open.
-    private func fetchWhileAsking(_ id: UUID) {
+    func fetchWhileAsking(_ id: UUID) {
         guard settings.fetchesWhileFileInfoIsOpen, !isShuttingDown, runs[id] == nil,
               let open = pending.first(where: { $0.id == id }), open.media == nil, open.duplicateOf == nil,
               !open.isChecking, open.problem == nil else { return }
@@ -228,7 +232,7 @@ extension DownloadManager {
         return pending
     }
 
-    private func add(_ pending: PendingDownload, start: StartChoice) {
+    func add(_ pending: PendingDownload, start: StartChoice) {
         // An unfinished file can go at once. A finished one stays until the new file is complete.
         if let old = replacements[pending.id].flatMap(item), !old.state.isFinished {
             replacements[pending.id] = nil
