@@ -21,6 +21,8 @@ function within(ms, promise) {
 export class Capture {
   /** Offers still without an answer, by cookie store and address. */
   #offers = new Map();
+  /** Private tabs that files were offered from, by address, in case the app gives one back. Never saved. */
+  #privateTabs = new Map();
 
   constructor(api, state, app, { holdMs = HOLD_MS } = {}) {
     Object.assign(this, { api, state, app, holdMs });
@@ -47,6 +49,7 @@ export class Capture {
       if (who === "onlyBrowser") showNote(this.api, tab, "onlyBrowser");
       if (who !== "app") return false;
     }
+    if (file.isPrivate && tab) this.#privateTabs.set(file.url, tab);
     // A second click on the same link shares the answer to the first.
     const key = `${storeId} ${file.url}`;
     if (!this.#offers.has(key)) this.#offers.set(key, this.handOver(file, storeId).finally(() => this.#offers.delete(key)));
@@ -56,18 +59,25 @@ export class Capture {
     return false;
   }
 
-  /** Lets the browser download an address without taking it over. */
-  async leaveToBrowser(url) {
+  /** Lets the browser download an address without taking it over. What comes from a private window stays private. */
+  async leaveToBrowser(url, tab = this.#privateTabs.get(url)) {
+    this.#privateTabs.delete(url);
     await this.state.mark("browserOnly", new URL(url).href);
-    await this.api.downloads.download({ url });
+    if (!tab?.incognito) await this.api.downloads.download({ url });
+    // Chrome cannot start a private download, but opening the file in the private window does the same.
+    else if (this.api.downloads.onDeterminingFilename) await this.api.tabs.create({ url, windowId: tab.windowId });
+    else await this.api.downloads.download({ url, incognito: true, cookieStoreId: tab.cookieStoreId });
   }
 
   /** "Download with Mac Internet Files Download Manager" in the right-click menu. */
   async downloadLink(url, tab) {
     const file = { url, page: tab?.url, referrer: referrerFor(tab?.url, url), askedByUser: true, isPrivate: tab?.incognito };
     const answer = await within(this.holdMs, this.handOver(file, await storeOfTab(this.api, tab)));
-    if (answer?.type === "accepted") return;
-    await this.leaveToBrowser(url);
+    if (answer?.type === "accepted") {
+      if (file.isPrivate) this.#privateTabs.set(url, tab);
+      return;
+    }
+    await this.leaveToBrowser(url, tab);
     if (NOTES[answer?.reason]) showNote(this.api, tab, NOTES[answer.reason]);
   }
 

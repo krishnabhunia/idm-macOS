@@ -232,3 +232,24 @@ test("a private download still follows the sites that are left out", async () =>
   await determine(api, { incognito: true, url: "https://cdn.example/a.zip", referrer: "https://bank.example.com/" });
   assert.deepEqual(sent(api, "download"), []);
 });
+
+for (const firefox of [false, true]) {
+  test(`${firefox ? "Firefox" : "Chrome"}: a private file that goes back to the browser stays private`, async () => {
+    const answers = [{ type: "declined", reason: "onlyBrowserCanFetch" }, { type: "accepted" }, { type: "accepted" }];
+    const api = start({ firefox, answer: () => answers.shift() });
+    Object.assign(api.tab, { incognito: true, windowId: 9, cookieStoreId: "firefox-private" });
+    await settle();
+    const [declined, clicked, taken] = ["b", "c", "d"].map((name) => `https://files.example.org/${name}.zip`);
+    api.contextMenus.onClicked.fire({ menuItemId: "download", linkUrl: declined }, api.tab);
+    await settle();
+    api.contextMenus.onClicked.fire({ menuItemId: "download", linkUrl: clicked }, api.tab);
+    await settle();
+    if (firefox) await receiveHeaders(api, { url: taken, incognito: true });
+    else await determine(api, { url: taken, incognito: true });
+    for (const url of [clicked, taken]) api.port.onMessage.fire({ type: "returnToBrowser", url });
+    await settle();
+    const urls = [declined, clicked, taken];
+    assert.deepEqual(api.calls.downloads, firefox ? urls.map((url) => ({ url, incognito: true, cookieStoreId: "firefox-private" })) : []);
+    assert.deepEqual(api.calls.openedTabs, firefox ? [] : urls.map((url) => ({ url, windowId: 9 })));
+  });
+}

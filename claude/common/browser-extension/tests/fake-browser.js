@@ -62,7 +62,7 @@ export function fakeBrowser({ firefox = false, answer = () => undefined, saved =
       getAllCookieStores: async () => [{ id: "0", tabIds: [1] }],
     },
     downloads: {
-      download: async ({ url }) => { calls.downloads.push(url); return 7; },
+      download: async ({ url, ...how }) => { calls.downloads.push(Object.keys(how).length ? { url, ...how } : url); return 7; },
       cancel: async (id) => { calls.cancelled.push(id); },
       erase: async ({ id }) => { calls.erased.push(id); },
       search: async () => [{ state: api.downloadState ?? "in_progress" }],
@@ -71,7 +71,7 @@ export function fakeBrowser({ firefox = false, answer = () => undefined, saved =
     tabs: {
       query: async () => [tab], get: async () => tab,
       remove: async (id) => { calls.removedTabs.push(id); },
-      create: async ({ url }) => { calls.openedTabs.push(url); },
+      create: async ({ url, windowId }) => { calls.openedTabs.push(windowId ? { url, windowId } : url); },
       sendMessage: async (tabId, message, { frameId }) => {
         calls.toPages.push({ tabId, frameId, ...message });
         return api.pageAnswer?.(message);
