@@ -112,7 +112,7 @@ extension DownloadManager {
         let ids = entries.filter(\.isSelected).map { entry in
             let (url, login) = entry.url.separatingLogin
             let category = categoryID ?? entry.categoryID
-            var item = DownloadItem(url: url, fileName: LocalNames.safe(entry.fileName), folder: folder ?? self.folder(for: category),
+            var item = DownloadItem(url: url, fileName: FileNames.sanitise(entry.fileName), folder: folder ?? self.folder(for: category),
                                     categoryID: category, context: context, queueID: queue?.id, dateAdded: now)
             item.state = queue?.isRunning ?? true ? .waiting : .notStarted
             item.queuePosition = nextPosition(in: queue?.id)
@@ -129,7 +129,7 @@ extension DownloadManager {
 
     func newPending(_ url: URL, origin: PendingDownload.Origin, context: RequestContext, name: String?) -> PendingDownload {
         var new = PendingDownload(url: url, origin: origin, context: context, fileName: "", folder: dependencies.downloadsFolder)
-        setName(name.map(LocalNames.safe) ?? LocalNames.name(from: url), of: &new)
+        setName(name.map(FileNames.sanitise) ?? LocalNames.name(from: url), of: &new)
         if name == nil { guessedNames.insert(new.id) }
         return new
     }
@@ -162,7 +162,7 @@ extension DownloadManager {
         pending.problem = nil
         pending.totalBytes = result.totalBytes
         pending.canResume = result.acceptsRanges
-        if guessedNames.remove(pending.id) != nil, let name = result.suggestedName { setName(LocalNames.safe(name), of: &pending) }
+        if guessedNames.remove(pending.id) != nil, let name = result.suggestedName { setName(FileNames.sanitise(name), of: &pending) }
     }
 
     private func check(_ id: UUID) async {
@@ -237,7 +237,7 @@ extension DownloadManager {
         checks[pending.id] = nil
         let queue: DownloadQueue? = if case .later(let id?) = start { queue(id) } else { nil }
         let starts = start == .now || queue?.isRunning == true
-        var item = DownloadItem(id: pending.id, url: pending.url, fileName: LocalNames.safe(pending.fileName), folder: pending.folder,
+        var item = DownloadItem(id: pending.id, url: pending.url, fileName: FileNames.sanitise(pending.fileName), folder: pending.folder,
                                 categoryID: pending.categoryID, note: pending.note, totalBytes: pending.totalBytes,
                                 sizeIsEstimate: pending.sizeIsEstimate, receivedBytes: pending.fetchedBytes, canResume: pending.canResume,
                                 checkpoint: pendingCheckpoints.removeValue(forKey: pending.id), context: pending.context,
@@ -285,9 +285,7 @@ extension DownloadManager {
 
     /// The name the finished file will get when others are in its way.
     private func freeName(_ name: String, in folder: URL) -> String {
-        LocalNames.unique(name) { name in
-            LocalNames.exists(name, in: folder) || items.contains { !$0.state.isFinished && $0.folder == folder && $0.fileName == name }
-        }
+        FileNames.unique(name, in: folder, taken: Set(items.filter { !$0.state.isFinished && $0.folder == folder }.map(\.fileName)))
     }
 
     func categoryID(for name: String) -> UUID? {

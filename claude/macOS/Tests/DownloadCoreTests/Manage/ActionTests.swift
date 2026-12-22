@@ -167,6 +167,18 @@ import Testing
         #expect(bench.transfer.probes.last?.credential == nil)
     }
 
+    @Test func cookiesNeverGoToAnotherServer() async {
+        let bench = Bench()
+        let context = RequestContext(cookies: "session=1")
+        let entry = bench.manager.batchEntry(for: bench.url("a.zip"))
+        let id = bench.manager.addBatch([entry], folder: nil, categoryID: nil, start: .now, context: context)[0]
+        await bench.fail("a.zip", .notFound)
+        _ = await bench.manager.refreshURL(id, with: URL(string: "https://elsewhere.example/a.zip")!)
+        #expect(bench.transfer.probes.last?.context.cookies == nil)
+        bench.manager.edit(id, url: URL(string: "https://elsewhere.example/b.zip")!, note: "")
+        #expect(bench.manager.item(id)?.context.cookies == nil)
+    }
+
     // MARK: Get Info, categories, logins
 
     @Test func editChangesTheURLOnlyWhenNotRunning() async {

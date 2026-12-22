@@ -263,9 +263,9 @@ import Testing
         bench.media.finish(as: "ts")
         await bench.until("finished", { bench.state(id) == .finished })
         let item = try #require(bench.manager.item(id))
-        #expect(item.fileName == "Lecture 8- v1.2.ts")
+        #expect(item.fileName == "Lecture 8_ v1.2.ts")
         #expect(item.totalBytes == 500 && !item.sizeIsEstimate)
-        #expect(bench.fileExists("Video/Lecture 8- v1.2.ts"))
+        #expect(bench.fileExists("Video/Lecture 8_ v1.2.ts"))
         #expect(try FileManager.default.contentsOfDirectory(atPath: bench.manager.partsFolder.path).isEmpty)
     }
 

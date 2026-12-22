@@ -68,5 +68,4 @@ extension URL {
         return url
     }
 
-    var isWeb: Bool { ["http", "https"].contains(scheme?.lowercased()) && host != nil }
 }

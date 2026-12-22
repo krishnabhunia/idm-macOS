@@ -108,7 +108,7 @@ extension DownloadManager {
         guard let media = foundMedia.first(where: { $0.id == mediaID }), let variant = media.variants.first(where: { $0.id == variantID }),
               let url = variant.source.urls.first else { return }
         // A dot in the title is not a file type.
-        let name = LocalNames.safe(media.title) + "." + variant.container
+        let name = FileNames.sanitise(media.title) + "." + variant.container
         if case .file = variant.source {
             await propose(url, origin: .media, context: media.context, suggestedName: name)
             return

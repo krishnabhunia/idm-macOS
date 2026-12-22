@@ -266,5 +266,3 @@ public final class DownloadManager {
 
     private func settingsChanged(from old: AppSettings) { changed() }
 }
-
-func todo(_ name: String = #function) -> Never { fatalError("Not written yet: \(name)") }

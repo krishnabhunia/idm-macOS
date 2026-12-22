@@ -25,7 +25,7 @@ actor StateStore {
         guard FileManager.default.fileExists(atPath: file.path) else { return nil }
         if let data = try? Data(contentsOf: file), let state = try? JSONDecoder().decode(SavedState.self, from: data) { return state }
         let stamp = now.formatted(Date.ISO8601FormatStyle().year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
-        let copy = folder.appendingPathComponent(LocalNames.unique("state-damaged-\(stamp).json") { LocalNames.exists($0, in: folder) })
+        let copy = folder.appendingPathComponent(FileNames.unique("state-damaged-\(stamp).json", in: folder))
         try? FileManager.default.moveItem(at: file, to: copy)
         return nil
     }

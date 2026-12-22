@@ -205,7 +205,7 @@ extension DownloadManager {
             $0.totalBytes = result.totalBytes ?? $0.totalBytes
             $0.canResume = result.acceptsRanges
         }
-        if guessedNames.remove(id) != nil, let name = result.suggestedName { rename(id, to: LocalNames.safe(name)) }
+        if guessedNames.remove(id) != nil, let name = result.suggestedName { rename(id, to: FileNames.sanitise(name)) }
         if let failure = missingSpace(for: id) {
             stopRun(id, .keepingData)
             failed(id, failure)

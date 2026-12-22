@@ -136,15 +136,6 @@ import Testing
                       ("https://example.org", "index.html"), ("https://example.org/get?id=1", "get")])
     func nameFromURL(_ url: String, _ name: String) { #expect(LocalNames.name(from: URL(string: url)!) == name) }
 
-    @Test func namesCannotLeaveTheirFolderOrHide() {
-        #expect(LocalNames.safe("../../etc/passwd") == "-..-etc-passwd")
-        #expect(LocalNames.safe(".profile") == "profile")
-        #expect(LocalNames.safe("a\u{0}b:c\n.zip") == "a-b-c-.zip")
-        #expect(LocalNames.safe("  ..  ").isEmpty == false)
-        #expect(LocalNames.safe(String(repeating: "é", count: 300) + ".zip").utf8.count <= 220)
-        #expect(LocalNames.safe(String(repeating: "é", count: 300) + ".zip").hasSuffix(".zip"))
-    }
-
     /// Linux has a second volume in memory. A Mac has none to count on.
     @Test(.enabled(if: FileMover.volume(of: URL(fileURLWithPath: "/dev/shm")) ?? 0 != FileMover.volume(of: FileManager.default.temporaryDirectory)))
     func movesAcrossVolumesWithoutOverwriting() async throws {
@@ -160,12 +151,5 @@ import Testing
         #expect(try Data(contentsOf: target) == Data("new".utf8))
         #expect(try files.contentsOfDirectory(atPath: folder.path).sorted() == ["a (2).zip", "a.zip"])
         #expect(!files.fileExists(atPath: part.path))
-    }
-
-    @Test func numbersGoBeforeTheType() {
-        #expect(LocalNames.unique("a.zip") { $0 == "a.zip" } == "a (2).zip")
-        #expect(LocalNames.unique("a.tar.gz") { ["a.tar.gz", "a (2).tar.gz"].contains($0) } == "a (3).tar.gz")
-        #expect(LocalNames.unique("README") { $0 == "README" } == "README (2)")
-        #expect(LocalNames.unique("b.zip") { $0 == "a.zip" } == "b.zip")
     }
 }

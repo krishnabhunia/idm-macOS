@@ -69,7 +69,7 @@ extension DownloadManager {
         guard item.media == nil else { return .failed(.unsupportedMedia("a stream can't go on from a new URL")) }
         let (url, login) = newURL.separatingLogin
         if let login { remember(login, for: id, at: url, saves: false) }
-        let context = context ?? item.context
+        let context = context ?? item.context.moved(from: item.url, to: url)
         do {
             let result = try await dependencies.transfer.probe(request(id, url: url, context: context))
             return await use(result, of: url, context: context, for: id)
@@ -191,7 +191,20 @@ extension DownloadManager {
     private func setURL(_ newURL: URL, of id: UUID) {
         let (url, login) = newURL.separatingLogin
         if let login { remember(login, for: id, at: url, saves: false) }
-        change(id) { $0.url = url }
+        change(id) {
+            $0.context = $0.context.moved(from: $0.url, to: url)
+            $0.url = url
+        }
+    }
+}
+
+private extension RequestContext {
+    /// Cookies stay with the site they came from.
+    func moved(from old: URL, to new: URL) -> RequestContext {
+        guard old.host?.lowercased() != new.host?.lowercased() || old.scheme != new.scheme || old.port != new.port else { return self }
+        var context = self
+        context.cookies = nil
+        return context
     }
 }
 
