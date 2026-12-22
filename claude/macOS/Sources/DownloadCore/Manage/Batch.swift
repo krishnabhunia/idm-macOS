@@ -79,7 +79,7 @@ public struct SitePattern: Hashable, Sendable {
     public func matches(_ url: URL) -> Bool {
         let (host, port, path) = parts
         guard !host.isEmpty, let urlHost = url.host?.lowercased(), Self.matches(urlHost[...], host[...]) else { return false }
-        guard port == nil || port == url.portInUse else { return false }
+        guard port == nil || port == url.effectivePort else { return false }
         guard !path.isEmpty else { return true }
         let urlPath = url.standardized.path(percentEncoded: false)
         return path.contains("*") ? Self.matches(urlPath[...], path[...]) : urlPath == path || urlPath.hasPrefix(path + "/")
@@ -132,7 +132,7 @@ extension Sequence where Element == SiteLogin {
         filter { login in
             let pattern = SitePattern(login.pattern), scheme = url.scheme?.lowercased()
             return pattern.matches(url) && (scheme == "https" || pattern.allowsHTTP) &&
-                (pattern.port != nil || url.portInUse == (scheme == "https" ? 443 : 80))
+                (pattern.port != nil || url.effectivePort == (scheme == "https" ? 443 : 80))
         }.max { SitePattern($0.pattern).specificity < SitePattern($1.pattern).specificity }
     }
 }

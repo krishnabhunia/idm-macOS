@@ -115,9 +115,11 @@ extension DownloadManager {
     @discardableResult
     public func report(_ media: MediaReport) async -> FoundMedia? {
         // A stream and one of its qualities are the same video.
-        if let known = foundMedia.first(where: { found in
-            mediaURLs[found.id] == media.url || found.variants.contains { $0.source.urls.contains(media.url) }
-        }) { return known }
+        let known = foundMedia.first { found in
+            mediaReports[found.id]?.url == media.url || found.parts.contains(media.url) || found.variants.contains { $0.source.urls.contains(media.url) }
+        }
+        // Looked at again when a live stream may have ended, or the browser has new cookies.
+        if let known, mediaReports[known.id]?.url != media.url || (known.problem == nil && mediaReports[known.id]?.cookies == media.cookies) { return known }
         if let inspection = inspections[media.url] { return await inspection.value }
         let context = RequestContext(referrer: media.referrer, userAgent: media.userAgent, sourcePage: media.page, cookies: media.cookies)
         let inspection = Task { [fetcher = dependencies.media] in
@@ -126,10 +128,16 @@ extension DownloadManager {
         inspections[media.url] = inspection
         let found = await inspection.value
         inspections[media.url] = nil
-        guard let found else { return nil }
+        guard var found else { return known }
+        if let known, let index = foundMedia.firstIndex(where: { $0.id == known.id }) {
+            found.id = known.id
+            foundMedia[index] = found
+            mediaReports[found.id] = media
+            return found
+        }
         foundMedia.insert(found, at: 0)
-        mediaURLs[found.id] = media.url
-        for old in foundMedia.dropFirst(50) { mediaURLs[old.id] = nil }
+        mediaReports[found.id] = media
+        for old in foundMedia.dropFirst(50) { mediaReports[old.id] = nil }
         foundMedia = Array(foundMedia.prefix(50))
         emit(.mediaFound(found))
         return found
@@ -155,7 +163,7 @@ extension DownloadManager {
 
     public func clearFoundMedia() {
         foundMedia = []
-        mediaURLs = [:]
+        mediaReports = [:]
     }
 }
 

@@ -165,7 +165,7 @@ public final class DownloadManager {
     @ObservationIgnored var replacements: [UUID: UUID] = [:]
     /// Where unfinished data has to go before its download can run on, because the disk it is on is full.
     @ObservationIgnored var newPartsFolders: [UUID: URL] = [:]
-    @ObservationIgnored var mediaURLs: [UUID: URL] = [:]
+    @ObservationIgnored var mediaReports: [UUID: MediaReport] = [:]
     @ObservationIgnored var inspections: [URL: Task<FoundMedia?, Never>] = [:]
     @ObservationIgnored var queueRuns: [UUID: QueueRun] = [:]
     /// Reports and the action of finished queues, until downloads in other queues have finished too.

@@ -264,6 +264,26 @@ import Testing
         #expect(bench.manager.foundMedia.isEmpty)
     }
 
+    @Test func aStreamIsLookedAtAgainWhenItMayHaveChanged() async throws {
+        let bench = Bench()
+        let url = bench.url("live.m3u8")
+        func report(_ url: URL, _ cookies: String) async -> FoundMedia? { await bench.manager.report(MediaReport(url: url, title: "Talk", cookies: cookies)) }
+        let quality = MediaVariant(id: "1", label: "720p", container: "mp4", source: .hls(video: bench.url("720.m3u8"), audio: nil))
+        bench.media.set(FoundMedia(title: "Talk", problem: .live, parts: [bench.url("words.m3u8")]), for: url)
+        let live = try #require(await report(url, "a=1"))
+        #expect(await report(bench.url("words.m3u8"), "a=1") == live)
+        // The recording of the broadcast is now at the same address.
+        bench.media.set(FoundMedia(title: "Talk", context: .init(cookies: "a=1"), variants: [quality]), for: url)
+        let ended = try #require(await report(url, "a=1"))
+        #expect(ended.id == live.id && ended.problem == nil && ended.variants == [quality])
+        #expect(await report(url, "a=1") == ended)
+        #expect(bench.media.inspected == [url, url])
+        // The site has a new session.
+        bench.media.set(FoundMedia(title: "Talk", context: .init(cookies: "a=2"), variants: [quality]), for: url)
+        #expect(await report(url, "a=2")?.context.cookies == "a=2")
+        #expect(bench.manager.foundMedia.map(\.id) == [live.id])
+    }
+
     @Test func anOrdinaryVideoFileIsAnOrdinaryDownload() async throws {
         let bench = Bench(asks: true)
         let variant = MediaVariant(id: "a", label: "256 kbps", container: "mp3", source: .file(bench.url("audio?id=1")))

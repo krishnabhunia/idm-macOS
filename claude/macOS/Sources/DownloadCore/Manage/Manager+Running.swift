@@ -63,10 +63,11 @@ extension DownloadManager {
         guard let item = item(id), item.state == .waiting, runs[id]?.stop == nil else { return }
         countdown = nil
         let run = runs[id]
+        let isTyped = typedLogins[id].map { HTTPSupport.isSameSite($0.url, item.url) } ?? false
         change(id) {
             $0.state = run?.isConnected == true ? .downloading : .connecting
             $0.lastTry = now
-            if typedLogins[id]?.url.isSameSite(as: $0.url) != true { $0.loginID = logins.best(for: $0.url)?.id }
+            if !isTyped { $0.loginID = logins.best(for: $0.url)?.id }
         }
         if run?.isConnected == true, let failure = missingSpace(for: id) {
             stopRun(id, .keepingData)
@@ -382,7 +383,7 @@ extension DownloadManager {
 
     /// What the user typed for this download, else the most specific saved login.
     private func credential(for url: URL, id: UUID) -> Credential? {
-        if let typed = typedLogins[id], typed.url.isSameSite(as: url) { return typed.credential }
+        if let typed = typedLogins[id], HTTPSupport.isSameSite(typed.url, url) { return typed.credential }
         guard let login = logins.best(for: url), let password = try? dependencies.credentials.password(for: login.id) else { return nil }
         return Credential(userName: login.userName, password: password)
     }
