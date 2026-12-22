@@ -70,7 +70,33 @@ extension URL {
     static func inPlaylist(_ text: String, base: URL) throws(MediaProblem) -> URL {
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines), relativeTo: base)?.absoluteURL,
               url.isWeb else { throw .unsupported }
+        // A page on the internet must not make the app call the router or a program on this Mac.
+        if url.isInHomeNetwork, !base.isInHomeNetwork { throw .unsupported }
         return url
     }
 
+    /// This Mac, or an address or name that only exists in a local network. Names are not looked up.
+    var isInHomeNetwork: Bool {
+        let name = (host ?? "").lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]."))
+        if name == "localhost" || name.hasSuffix(".localhost") || name.hasSuffix(".local") { return true }
+
+        var old = in_addr()
+        // Also reads forms such as "127.1" and "2130706433", which the system accepts as well.
+        if inet_aton(name, &old) != 0 { return Self.isLocal(UInt32(bigEndian: old.s_addr)) }
+        var new = in6_addr()
+        // "fe80::1%en0"
+        guard inet_pton(AF_INET6, String(name.prefix { $0 != "%" }), &new) == 1 else { return false }
+        let bytes = withUnsafeBytes(of: new) { Array($0) }
+        if bytes.prefix(10).allSatisfy({ $0 == 0 }) {
+            // "::1" and "::", or an old address in a new form: "::ffff:127.0.0.1"
+            let last = bytes.suffix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+            return bytes[10] == 0 ? last <= 1 : Self.isLocal(last)
+        }
+        return bytes[0] & 0xFE == 0xFC || (bytes[0] == 0xFE && bytes[1] & 0xC0 == 0x80)
+    }
+
+    /// 0/8, 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16
+    private static func isLocal(_ address: UInt32) -> Bool {
+        [0, 127, 10].contains(address >> 24) || address >> 20 == 0xAC1 || [0xC0A8, 0xA9FE].contains(address >> 16)
+    }
 }

@@ -154,6 +154,32 @@ import Testing
         #expect(try await inspect(site, "/m2.m3u8", context: context).context.cookies == "session=1")
     }
 
+    @Test func aPageOnTheInternetCannotReachTheHomeNetwork() async throws {
+        for address in ["http://192.168.1.1/v.m3u8", "http://localhost:8080/v.m3u8"] {
+            let site = FakeMediaSite()
+            site.set("/m.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000,RESOLUTION=640x360\n\(address)")
+            site.set("/v.m3u8", list(".ts"))
+            #expect(try await inspect(site, "/m.m3u8").problem == .unsupported)
+            #expect(site.count("/v.m3u8") == 0)
+        }
+        // A stream that itself comes from a server at home may name others there.
+        let home = FakeMediaSite("http://192.168.1.20:8096")
+        home.set("/m.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000,RESOLUTION=640x360\nhttp://nas.local/v.m3u8")
+        home.set("/v.m3u8", list(".ts"))
+        #expect(try await inspect(home, "/m.m3u8").variants.count == 1)
+    }
+
+    @Test(arguments: [
+        ("localhost", true), ("app.localhost", true), ("NAS.local", true), ("nas.local.", true), ("127.0.0.1", true), ("127.1", true),
+        ("2130706433", true), ("0.0.0.0", true), ("10.1.2.3", true), ("172.16.0.1", true), ("172.31.255.1", true), ("192.168.0.1", true),
+        ("169.254.169.254", true), ("[::1]", true), ("[::ffff:127.0.0.1]", true), ("[fe80::1]", true), ("[fd12::1]", true),
+        ("172.32.0.1", false), ("172.15.0.1", false), ("192.169.0.1", false), ("11.0.0.1", false), ("8.8.8.8", false),
+        ("[2606:4700::1111]", false), ("example.org", false), ("local.example.org", false), ("10.example.org", false),
+    ])
+    func homeNetworkAddresses(host: String, isInside: Bool) throws {
+        #expect(try #require(URL(string: "http://\(host):8080/a.ts")).isInHomeNetwork == isInside)
+    }
+
     @Test func asksForTheCurrentProxy() async throws {
         let site = FakeMediaSite()
         site.set("/clip.mp4", "x", type: "video/mp4")
