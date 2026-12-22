@@ -171,6 +171,8 @@ public final class DownloadManager {
     /// Reports and the action of finished queues, until downloads in other queues have finished too.
     @ObservationIgnored var heldReports: [QueueReport] = []
     @ObservationIgnored var heldAction = FinishAction.nothing
+    /// The last download ended while a question was open.
+    @ObservationIgnored var finishWaitsForAnswer = false
     @ObservationIgnored var lastTick: Date
     @ObservationIgnored var keepsAwake = false
     @ObservationIgnored var appliedLimits = AppliedLimits()
@@ -263,7 +265,7 @@ public final class DownloadManager {
     /// Every action ends here: starts what may start, and brings limits, sleep and the saved state up to date.
     func changed() {
         startWaiting()
-        if !isBusy { forgetHeldActions() }
+        if !isBusy { if finishWaitsForAnswer { startFinishAction() } else { forgetHeldActions() } }
         applyLimits()
         updateKeepsAwake()
         scheduleSave()

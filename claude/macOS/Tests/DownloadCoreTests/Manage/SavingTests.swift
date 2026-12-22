@@ -196,4 +196,23 @@ import Testing
         #expect(bench.manager.items.count == 2)
         #expect(bench.manager.item(old)?.receivedBytes == 300)
     }
+
+    /// The window of the question closes while the app quits, and a closed window means "cancel".
+    @Test(arguments: [true, false]) func aWindowThatClosesWhileQuittingDeletesNothing(stopsSlowly: Bool) async {
+        let bench = Bench(asks: true)
+        bench.transfer.stopsSlowly = stopsSlowly
+        let clicked = CapturedDownload(url: bench.url("a.zip"), fileName: "a.zip", askedByUser: true)
+        #expect(await bench.manager.offer(clicked, browser: "Chrome") == nil)
+        await bench.receive("a.zip", 400)
+        let id = bench.manager.pending[0].id
+        let quit = Task { await bench.manager.shutdown() }
+        await bench.until("in the list", { bench.manager.pending.isEmpty })
+        bench.manager.discard(id)
+        await quit.value
+        #expect(bench.partExists(id))
+        await bench.relaunch()
+        bench.manager.resume([id])
+        await bench.untilRunning("a.zip")
+        #expect(bench.transfer.runs.last?.checkpoint?.receivedBytes == 400)
+    }
 }

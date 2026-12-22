@@ -57,6 +57,7 @@ extension DownloadManager {
 
     /// The user cancelled. Deletes what was already fetched.
     public func discard(_ pendingID: UUID) {
+        guard pending.contains(where: { $0.id == pendingID }) else { return }
         pending.removeAll { $0.id == pendingID }
         forgetPending(pendingID)
         changed()
@@ -109,12 +110,13 @@ extension DownloadManager {
     @discardableResult
     public func addBatch(_ entries: [BatchEntry], folder: URL?, categoryID: UUID?, start: BatchStart, context: RequestContext = .init()) -> [UUID] {
         let queue: DownloadQueue? = if case .queue(let id) = start { queue(id) } else { nil }
+        let starts = queue.map { takesFilesNow($0.id) } ?? true
         let ids = entries.filter(\.isSelected).map { entry in
             let (url, login) = entry.url.separatingLogin
             let category = categoryID ?? entry.categoryID
             var item = DownloadItem(url: url, fileName: FileNames.sanitise(entry.fileName), folder: folder ?? self.folder(for: category),
                                     categoryID: category, context: context.ofPage(for: url), queueID: queue?.id, dateAdded: now)
-            item.state = queue?.isRunning ?? true ? .waiting : .notStarted
+            item.state = starts ? .waiting : .notStarted
             item.queuePosition = nextPosition(in: queue?.id)
             if let login { remember(login, for: item.id, at: url, saves: false) }
             if item.fileName == LocalNames.name(from: url) { guessedNames.insert(item.id) }
@@ -240,7 +242,7 @@ extension DownloadManager {
         }
         checks[pending.id] = nil
         let queue: DownloadQueue? = if case .later(let id?) = start { queue(id) } else { nil }
-        let starts = start == .now || queue?.isRunning == true
+        let starts = start == .now || queue.map { takesFilesNow($0.id) } == true
         var item = DownloadItem(id: pending.id, url: pending.url, fileName: FileNames.sanitise(pending.fileName), folder: pending.folder,
                                 categoryID: pending.categoryID, note: pending.note, totalBytes: pending.totalBytes,
                                 sizeIsEstimate: pending.sizeIsEstimate, receivedBytes: pending.fetchedBytes, canResume: pending.canResume,

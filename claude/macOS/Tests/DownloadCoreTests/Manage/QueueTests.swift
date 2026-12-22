@@ -355,6 +355,53 @@ import Testing
         #expect(FinishAction.sleep.orStronger(.quit) == .sleep)
         #expect(FinishAction.nothing.orStronger(.nothing) == .nothing)
     }
+
+    @Test func filesThatWaitedForAStartTimeStartWhenItIsTakenAway() async throws {
+        let bench = Bench()
+        var main = try #require(bench.manager.queue(DownloadQueue.mainID))
+        main.schedule.startsAt = .init(1, 0)
+        bench.manager.update(main)
+        let id = bench.add("a.zip", to: main.id)[0]
+        #expect(bench.state(id) == .notStarted)
+        main.schedule.startsAt = nil
+        bench.manager.update(main)
+        await bench.untilRunning("a.zip")
+    }
+
+    @Test(arguments: [true, false]) func aNewFileWaitsForTheNextNightAfterTheLastOneWasStopped(pauses: Bool) async throws {
+        let bench = Bench()
+        let night = bench.manager.addQueue(named: "Night")
+        var queue = try #require(bench.manager.queue(night))
+        queue.schedule.startsAt = .init(1, 0)
+        bench.manager.update(queue)
+        let id = bench.add("a.zip", to: night)[0]
+        bench.go(to: "2026-12-03 01:00")
+        await bench.untilRunning("a.zip")
+        if pauses { bench.manager.pause([id]) } else { bench.manager.remove([id], movesFilesToTrash: false) }
+        await bench.settle()
+        bench.go(to: "2026-12-03 14:00")
+        let new = bench.add("b.zip", to: night)[0]
+        await bench.settle()
+        #expect(bench.state(new) == .notStarted)
+        bench.go(to: "2026-12-04 01:00")
+        await bench.untilRunning("b.zip")
+    }
+
+    @Test(arguments: [true, false]) func theMacIsShutDownAfterAnOpenQuestionIsAnswered(cancels: Bool) async {
+        let bench = Bench()
+        bench.add("a.zip")
+        bench.manager.settings.whenAllFinish = .shutDown
+        bench.manager.settings.showsFileInfo = true
+        bench.manager.settings.fetchesWhileFileInfoIsOpen = false
+        await bench.untilRunning("a.zip")
+        let open = await bench.manager.propose(bench.url("b.zip"))
+        await bench.finish("a.zip")
+        bench.pass(1)
+        #expect(bench.manager.countdown == nil)
+        if cancels { bench.manager.discard(open.id) } else { await bench.manager.confirm(open, start: .later(queue: nil)) }
+        await bench.settle()
+        #expect(bench.manager.countdown?.action == .shutDown)
+    }
 }
 
 @MainActor

@@ -93,14 +93,17 @@ extension DownloadManager {
     public func cancelFinishAction() { countdown = nil }
 
     /// Something still runs or waits, also for an answer, or the Mac must stay on for a scheduled queue that has not run yet.
-    var isBusy: Bool {
+    var isBusy: Bool { !pending.isEmpty || hasMoreToDo }
+
+    private var hasMoreToDo: Bool {
         let hasRun = Set((heldReports + (countdown?.reports ?? [])).map(\.queueID))
-        return !pending.isEmpty || items.contains { $0.state.isActive || $0.isInTurn } ||
+        return items.contains { $0.state.isActive || $0.isInTurn } ||
             queues.contains { waitsForRun($0) && !hasRun.contains($0.id) }
     }
 
     /// Called when a download has ended by itself, so pausing or removing the last one never puts the Mac to sleep.
     func startFinishAction() {
+        finishWaitsForAnswer = !pending.isEmpty && !hasMoreToDo
         guard !isBusy else { return }
         let action = settings.whenAllFinish.orStronger(heldAction)
         if action != .nothing { countdown = FinishCountdown(action: action, secondsLeft: 60, reports: heldReports) }

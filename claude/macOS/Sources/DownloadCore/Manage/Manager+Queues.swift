@@ -30,7 +30,7 @@ extension DownloadManager {
             }
         }
         changeQueue(queue.id) { $0 = new }
-        changed()
+        if new.isMain, new.isRunning, !old.isRunning { startQueue(new.id, retries: \.isTemporary) } else { changed() }
     }
 
     /// Its files stay in the list, without a queue. The main queue cannot be deleted.
@@ -82,13 +82,14 @@ extension DownloadManager {
     public func move(_ ids: Set<UUID>, toQueue id: UUID?) {
         let target = id.flatMap(queue)
         guard id == nil || target != nil else { return }
+        let takesNow = target.map { takesFilesNow($0.id) } ?? false
         for item in items where ids.contains(item.id) && !item.state.isFinished && item.queueID != id {
             let position = nextPosition(in: id)
             change(item.id) {
                 $0.queueID = id
                 $0.queuePosition = position
             }
-            if target?.isRunning == true {
+            if takesNow {
                 if item.state == .notStarted || item.state == .paused { change(item.id) { $0.state = .waiting } }
             } else if item.isInTurn {
                 halt(item.id, as: stoppedState)
@@ -149,6 +150,15 @@ extension DownloadManager {
     private func keepsRunning(_ queue: DownloadQueue) -> Bool {
         guard queue.isMain, queue.schedule.startsAt != nil else { return queue.isMain }
         return queue.schedule.stopsAt != nil && queue.schedule.latestWindow(at: now, calendar: dependencies.calendar)?.contains(now) == true
+    }
+
+    /// Ends the run of a queue with a start time whose last file was paused or removed: new files wait for the next start.
+    func takesFilesNow(_ id: UUID) -> Bool {
+        guard let queue = queue(id), queue.isRunning else { return false }
+        guard queue.schedule.startsAt != nil, !keepsRunning(queue), !hasWork(id) else { return true }
+        changeQueue(id) { $0.isRunning = false }
+        queueRuns[id] = nil
+        return false
     }
 
     /// Something in it runs or is in turn.

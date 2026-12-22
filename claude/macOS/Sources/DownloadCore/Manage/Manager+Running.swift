@@ -62,6 +62,7 @@ extension DownloadManager {
     private func beginIfWaiting(_ id: UUID) {
         guard let item = item(id), item.state == .waiting, runs[id]?.stop == nil else { return }
         countdown = nil
+        finishWaitsForAnswer = false
         let run = runs[id]
         let isTyped = typedLogins[id].map { HTTPSupport.isSameSite($0.url, item.url) } ?? false
         change(id) {
