@@ -2,7 +2,7 @@
 
 import { cookieHeader, storeOfTab } from "./cookies.js";
 import { showNote } from "./page.js";
-import { isDownload, isWebAddress, nameInDisposition, plainType, whoFetches } from "./rules.js";
+import { isDownload, isWebAddress, nameInDisposition, plainType, referrerFor, whoFetches } from "./rules.js";
 
 /** Chrome waits 15 seconds at most. Opening the app and its answer together take up to 13. */
 const HOLD_MS = 13_500;
@@ -157,11 +157,4 @@ export class Capture {
     if (this.api.downloads.onDeterminingFilename) await this.api.downloads.download({ url });
     else await this.api.tabs.create({ url, active: false });
   }
-}
-
-/** What browsers send by default: the whole address on the same site, only the site for others, nothing from https to http. */
-export function referrerFor(page, url) {
-  if (!isWebAddress(page)) return undefined;
-  if (origin(page) === origin(url)) return page.replace(/#.*/, "");
-  return page.startsWith("https:") && url.startsWith("http:") ? undefined : origin(page) + "/";
 }

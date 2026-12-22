@@ -2,7 +2,7 @@
 
 import { cookieHeader, storeOfTab } from "./cookies.js";
 import { askPage, showNote } from "./page.js";
-import { isExcluded, mediaKind } from "./rules.js";
+import { isExcluded, mediaKind, referrerFor } from "./rules.js";
 
 const APP_NAME = "Mac Internet Files Download Manager";
 
@@ -28,7 +28,7 @@ export class Media {
     const size = Number(header("content-range")?.split("/")[1] ?? header("content-length"));
     if (kind === "file" && size > 0 && size < rules.smallestBytes) return;
     const url = details.url.replace(/#.*/, "");
-    await this.inOrder(details.tabId, () => this.add(details.tabId, { url, frameId: details.frameId, mimeType, referrer: page, media: null }));
+    await this.inOrder(details.tabId, () => this.add(details.tabId, { url, frameId: details.frameId, mimeType, referrer: referrerFor(page, url), media: null }));
   }
 
   /** One after another for each tab: a stream's main playlist names the others, which must not be reported again. */

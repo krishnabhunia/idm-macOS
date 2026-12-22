@@ -75,3 +75,11 @@ export function mediaKind(url, mimeType, requestType) {
   if (/\.(m3u8|mpd)$/i.test(parse(url)?.pathname ?? "")) return "stream";
   return requestType === "media" && /^(video|audio)\//.test(type) && type !== "video/mp2t" ? "file" : null;
 }
+
+/** What browsers send by default: the whole address on the same site, only the site for others, nothing from https to http. */
+export function referrerFor(page, url) {
+  if (!isWebAddress(page)) return undefined;
+  const { origin, href } = parse(page);
+  if (origin === parse(url)?.origin) return href.replace(/#.*/, "");
+  return page.startsWith("https:") && url.startsWith("http:") ? undefined : origin + "/";
+}

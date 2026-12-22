@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { extensionOf, isDownload, isExcluded, mediaKind, nameInDisposition, whoFetches } from "../src/rules.js";
-import { referrerFor } from "../src/capture.js";
+import { extensionOf, isDownload, isExcluded, mediaKind, nameInDisposition, referrerFor, whoFetches } from "../src/rules.js";
 import { browserName } from "../src/app.js";
 import { RULES } from "./fake-browser.js";
 
@@ -71,6 +70,7 @@ test("media: playlists and files, but not the pieces of a stream", () => {
 test("other sites do not learn the whole address of the page", () => {
   assert.equal(referrerFor("https://a.example/x?y#z", "https://a.example/f"), "https://a.example/x?y");
   assert.equal(referrerFor("https://a.example/x?y", "https://b.example/f"), "https://a.example/");
+  assert.equal(referrerFor("https://a.example", "https://a.example/f"), "https://a.example/");
   assert.equal(referrerFor("https://a.example/x", "http://b.example/f"), undefined);
   assert.equal(referrerFor("about:blank", "https://b.example/f"), undefined);
 });
