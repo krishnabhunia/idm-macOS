@@ -142,6 +142,44 @@ public final class DownloadManager {
 
     @ObservationIgnored let dependencies: Dependencies
 
+    // MARK: Working state, not shown and not saved
+
+    /// One entry for each transfer that has not ended yet, also for downloads the user is still being asked about.
+    @ObservationIgnored var runs: [UUID: Run] = [:]
+    /// Queued files the user started by hand: they do not wait for their turn.
+    @ObservationIgnored var startsNow: Set<UUID> = []
+    /// Failed tries in a row.
+    @ObservationIgnored var failedTries: [UUID: Int] = [:]
+    /// Downloads that go on after a relaunch or with other settings. Their status window is not opened again.
+    @ObservationIgnored var continuing: Set<UUID> = []
+    /// Logins typed by the user. Kept in memory until the server accepts them, then saved when asked.
+    @ObservationIgnored var typedLogins: [UUID: TypedLogin] = [:]
+    /// Downloads whose name was only guessed from the URL, so the server may still give a better one.
+    @ObservationIgnored var guessedNames: Set<UUID> = []
+    @ObservationIgnored var pendingCheckpoints: [UUID: TransferCheckpoint] = [:]
+    /// The latest check of each pending download. Answers to earlier ones are ignored.
+    @ObservationIgnored var checks: [UUID: UUID] = [:]
+    /// New download to the finished one it replaces. Saved, because the old file goes only when the new one is complete.
+    @ObservationIgnored var replacements: [UUID: UUID] = [:]
+    @ObservationIgnored var mediaURLs: [UUID: URL] = [:]
+    @ObservationIgnored var inspections: [URL: Task<FoundMedia?, Never>] = [:]
+    @ObservationIgnored var queueRuns: [UUID: QueueRun] = [:]
+    /// Reports and the action of finished queues, until downloads in other queues have finished too.
+    @ObservationIgnored var heldReports: [QueueReport] = []
+    @ObservationIgnored var heldAction = FinishAction.nothing
+    @ObservationIgnored var lastTick: Date
+    @ObservationIgnored var keepsAwake = false
+    @ObservationIgnored var appliedLimits = AppliedLimits()
+    @ObservationIgnored var limitsTask: Task<Void, Never>?
+    @ObservationIgnored var saveTask: Task<Void, Never>?
+    @ObservationIgnored let store: StateStore
+    @ObservationIgnored let mover = FileMover()
+    @ObservationIgnored var hasStarted = false
+    /// Nothing starts before the saved state is there, nor while quitting.
+    @ObservationIgnored var isLoading = false
+    @ObservationIgnored var isShuttingDown = false
+    @ObservationIgnored var offerTimeout = Duration.seconds(8)
+
     /// Everything the manager needs from outside, so tests can replace it.
     public struct Dependencies: Sendable {
         public var folder: URL
@@ -163,132 +201,70 @@ public final class DownloadManager {
 
     public init(_ dependencies: Dependencies) {
         self.dependencies = dependencies
+        self.store = StateStore(folder: dependencies.folder)
+        self.lastTick = dependencies.now()
         self.settings = AppSettings()
         self.categories = DownloadCategory.defaults(downloads: dependencies.downloadsFolder)
     }
 
-    /// Loads saved state and continues what was running when the app last quit. Call once.
-    public func start() async { todo() }
-    /// Pauses transfers and saves. Call before quitting.
-    public func shutdown() async { todo() }
-    /// Runs the scheduler, retries, speed-limit hours and countdowns. The app calls it once a second; tests call it by hand.
-    public func tick() { todo() }
-
     // MARK: Totals for the status bar
 
-    public var totalBytesPerSecond: Double { todo() }
-    public var activeCount: Int { todo() }
-    public var waitingCount: Int { todo() }
-    public var failedCount: Int { todo() }
+    public var totalBytesPerSecond: Double { progress.values.reduce(0) { $0 + $1.bytesPerSecond } }
+    public var activeCount: Int { items.count { $0.state.isActive } }
+    /// Also counts files that wait for their queue to start.
+    public var waitingCount: Int {
+        items.count { item in
+            switch item.state {
+            case .waiting, .retrying: true
+            case .notStarted: item.queueID != nil
+            default: false
+            }
+        }
+    }
+    public var failedCount: Int { items.count { $0.state.isFailed } }
     public func item(_ id: UUID) -> DownloadItem? { items.first { $0.id == id } }
     public func queue(_ id: UUID) -> DownloadQueue? { queues.first { $0.id == id } }
     public func category(_ id: UUID?) -> DownloadCategory? { categories.first { $0.id == id } }
-    public func items(inQueue id: UUID) -> [DownloadItem] { todo() }
-    /// Nil when the speed is unknown or zero.
-    public func secondsLeft(_ id: UUID) -> Double? { todo() }
-
-    // MARK: Adding
-
-    /// Checks the URL and calls `onEvent(.askAbout)`, or adds it straight away when settings say not to ask.
-    @discardableResult
-    public func propose(_ url: URL, origin: PendingDownload.Origin = .typed, context: RequestContext = .init(),
-                        suggestedName: String? = nil, login: Credential? = nil, savesLogin: Bool = false) async -> PendingDownload { todo() }
-    /// Tries again after the user typed a login into "Add URL" or the login window.
-    public func retryCheck(_ pendingID: UUID, login: Credential?, savesLogin: Bool) async { todo() }
-    /// The user pressed "Start download" or "Download later". Returns the new download, or nil when it was dropped.
-    /// `remembersFolder` makes `pending.folder` the folder of its category.
-    @discardableResult
-    public func confirm(_ pending: PendingDownload, start: StartChoice, remembersFolder: Bool = false) async -> UUID? { todo() }
-    /// The user cancelled. Deletes what was already fetched.
-    public func discard(_ pendingID: UUID) { todo() }
-    /// Applies a choice from "Already in your list". Returns the changed pending download, or nil when nothing more is needed.
-    public func resolveDuplicate(_ pendingID: UUID, choice: DuplicateChoice, always: Bool) -> PendingDownload? { todo() }
-    /// File name and category for a URL, before the server has been asked.
-    public func batchEntry(for url: URL, isSelected: Bool = true) -> BatchEntry { todo() }
-    /// Fills in sizes for the batch window. Unknown sizes stay nil.
-    public func sizes(for entries: [BatchEntry], context: RequestContext) async -> [UUID: Int64] { todo() }
-    /// Adds the selected entries. A nil folder means each category's own folder.
-    @discardableResult
-    public func addBatch(_ entries: [BatchEntry], folder: URL?, categoryID: UUID?, start: BatchStart, context: RequestContext = .init()) -> [UUID] { todo() }
-
-    // MARK: Actions on downloads
-
-    public func resume(_ ids: Set<UUID>) { todo() }
-    public func pause(_ ids: Set<UUID>) { todo() }
-    public func pauseAll() { todo() }
-    /// Bytes that pausing these downloads would throw away, because their servers cannot resume.
-    public func bytesLostByPausing(_ ids: Set<UUID>) -> Int64 { todo() }
-    /// Deletes what was fetched and begins again, with a new URL when one is given.
-    public func restart(_ id: UUID, with newURL: URL? = nil) { todo() }
-    /// Unfinished data is always deleted. The finished file is moved to the Trash only when asked.
-    public func remove(_ ids: Set<UUID>, movesFilesToTrash: Bool) { todo() }
-    /// Takes finished downloads off the list. Files stay on the Mac.
-    public func clearFinished() { todo() }
-    public func refreshURL(_ id: UUID, with newURL: URL, context: RequestContext? = nil) async -> RefreshOutcome { todo() }
-    /// Answers `.loginNeeded` and tries again.
-    public func provideLogin(_ credential: Credential, for id: UUID, saves: Bool) { todo() }
-    public func setSpeedLimit(_ bytesPerSecond: Int64?, keepsAfterPause: Bool, for id: UUID) { todo() }
-    public func setConnections(_ count: Int?, for id: UUID) { todo() }
-    public func setCompletion(_ options: CompletionOptions, for id: UUID) { todo() }
-    /// Changes the note, and the URL of a download that is not running (Get Info).
-    public func edit(_ id: UUID, url: URL, note: String) { todo() }
-    /// Used when the disk is full.
-    public func changeFolder(_ id: UUID, to folder: URL) throws { todo() }
-
-    // MARK: Queues
-
-    @discardableResult public func addQueue(named name: String) -> UUID { todo() }
-    /// Saves any change made in the scheduler window.
-    public func update(_ queue: DownloadQueue) { todo() }
-    /// Its files stay in the list, without a queue. The main queue cannot be deleted.
-    public func deleteQueue(_ id: UUID) { todo() }
-    public func startQueue(_ id: UUID) { todo() }
-    public func stopQueue(_ id: UUID) { todo() }
-    /// A nil queue takes the files out of their queue.
-    public func move(_ ids: Set<UUID>, toQueue id: UUID?) { todo() }
-    public func reorder(queue id: UUID, itemIDs: [UUID]) { todo() }
-    /// The next scheduled start over all queues.
-    public var nextScheduledRun: (queue: DownloadQueue, date: Date)? { todo() }
-    public func nextRun(of id: UUID) -> Date? { todo() }
-    public func runMissedQueue(_ id: UUID) { todo() }
-    public func dismissMissedQueue(_ id: UUID) { todo() }
-    public func retryFailed(_ report: QueueReport) { todo() }
-
-    // MARK: When everything has finished
-
-    public func performFinishActionNow() { todo() }
-    public func cancelFinishAction() { todo() }
-
-    // MARK: Categories, logins
-
-    public func save(_ category: DownloadCategory) { todo() }
-    public func deleteCategory(_ id: UUID) { todo() }
-    public func save(_ login: SiteLogin, password: String?) throws { todo() }
-    public func deleteLogin(_ id: UUID) throws { todo() }
-
-    // MARK: Speed limit
-
-    public enum LimitStatus: Hashable, Sendable {
-        case off
-        /// Limits apply now. `until` is set when they apply only between two times.
-        case on(total: Int64?, each: Int64?, until: ClockTime?)
-        /// Switched on, but outside its hours.
-        case startsAt(ClockTime)
+    public func items(inQueue id: UUID) -> [DownloadItem] {
+        items.filter { $0.queueID == id }.sorted { $0.queuePosition < $1.queuePosition }
     }
-    public var limitStatus: LimitStatus { todo() }
+    /// Nil when the speed is unknown or zero.
+    public func secondsLeft(_ id: UUID) -> Double? {
+        guard let progress = progress[id], let total = progress.total ?? item(id)?.totalBytes, progress.bytesPerSecond > 0 else { return nil }
+        return Double(max(0, total - progress.received)) / progress.bytesPerSecond
+    }
 
-    // MARK: Browser and media
+    // MARK: Shared by the extensions
 
-    public var captureRules: CaptureRules { todo() }
-    /// Decides about a download the browser offers. Answers within 8 seconds: browsers hold a download for 15 at most.
-    /// Returns nil when the app took it, else why the browser should keep it.
-    public func offer(_ download: CapturedDownload, browser: String) async -> DeclineReason? { todo() }
-    /// Looks at a video or audio a browser found and adds it to `foundMedia`.
-    public func report(_ media: MediaReport) async -> FoundMedia? { todo() }
-    public func proposeMedia(_ mediaID: UUID, variantID: String) async { todo() }
-    public func clearFoundMedia() { todo() }
+    var now: Date { dependencies.now() }
 
-    private func settingsChanged(from old: AppSettings) {}
+    func emit(_ event: ManagerEvent) { onEvent?(event) }
+
+    func change(_ id: UUID, _ body: (inout DownloadItem) -> Void) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        body(&items[index])
+    }
+
+    func changePending(_ id: UUID, _ body: (inout PendingDownload) -> Void) {
+        guard let index = pending.firstIndex(where: { $0.id == id }) else { return }
+        body(&pending[index])
+    }
+
+    func changeQueue(_ id: UUID, _ body: (inout DownloadQueue) -> Void) {
+        guard let index = queues.firstIndex(where: { $0.id == id }) else { return }
+        body(&queues[index])
+    }
+
+    /// Every action ends here: starts what may start, and brings limits, sleep and the saved state up to date.
+    func changed() {
+        startWaiting()
+        if !isBusy { forgetHeldActions() }
+        applyLimits()
+        updateKeepsAwake()
+        scheduleSave()
+    }
+
+    private func settingsChanged(from old: AppSettings) { changed() }
 }
 
 func todo(_ name: String = #function) -> Never { fatalError("Not written yet: \(name)") }

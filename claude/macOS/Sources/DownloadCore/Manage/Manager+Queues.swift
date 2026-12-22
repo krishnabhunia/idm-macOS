@@ -1,0 +1,144 @@
+import Foundation
+
+/// What a running queue has done since it was started.
+struct QueueRun {
+    var startedAt: Date
+    var rows: [QueueReport.Row] = []
+}
+
+extension DownloadManager {
+    @discardableResult public func addQueue(named name: String) -> UUID {
+        let queue = DownloadQueue(name: name.trimmingCharacters(in: .whitespaces))
+        queues.append(queue)
+        changed()
+        return queue.id
+    }
+
+    /// Saves any change made in the scheduler window. Use `startQueue` and `stopQueue` to run it.
+    public func update(_ queue: DownloadQueue) {
+        guard let old = self.queue(queue.id) else { return }
+        var new = queue
+        new.isRunning = old.isRunning
+        // A start time that has already passed today counts from the next time on.
+        new.lastHandledWindow = queue.schedule == old.schedule ? old.lastHandledWindow : now
+        changeQueue(queue.id) { $0 = new }
+        changed()
+    }
+
+    /// Its files stay in the list, without a queue. The main queue cannot be deleted.
+    public func deleteQueue(_ id: UUID) {
+        guard id != DownloadQueue.mainID, queue(id) != nil else { return }
+        move(Set(items(inQueue: id).map(\.id)), toQueue: nil)
+        queues.removeAll { $0.id == id }
+        queueRuns[id] = nil
+        missedQueues.removeAll { $0 == id }
+        if settings.queueForLater == id { settings.queueForLater = DownloadQueue.mainID }
+        changed()
+    }
+
+    public func startQueue(_ id: UUID) {
+        startQueue(id) { _ in true }
+    }
+
+    /// Puts everything unfinished in turn. Failed files are tried again when `retries` agrees; an expired URL needs the user first.
+    func startQueue(_ id: UUID, retries: (DownloadFailure) -> Bool) {
+        guard queue(id) != nil else { return }
+        missedQueues.removeAll { $0 == id }
+        changeQueue(id) { $0.isRunning = true }
+        queueRuns[id] = QueueRun(startedAt: now)
+        for item in items(inQueue: id) {
+            switch item.state {
+            case .notStarted, .paused: break
+            case .failed(let failure) where retries(failure): break
+            default: continue
+            }
+            forgetTries(item.id)
+            change(item.id) { $0.state = .waiting }
+        }
+        changed()
+    }
+
+    public func stopQueue(_ id: UUID) {
+        changeQueue(id) { $0.isRunning = false }
+        queueRuns[id] = nil
+        for item in items(inQueue: id) { halt(item.id, as: stoppedState) }
+        changed()
+    }
+
+    /// A nil queue takes the files out of their queue.
+    public func move(_ ids: Set<UUID>, toQueue id: UUID?) {
+        let target = id.flatMap(queue)
+        guard id == nil || target != nil else { return }
+        for item in items where ids.contains(item.id) && !item.state.isFinished && item.queueID != id {
+            let position = nextPosition(in: id)
+            change(item.id) {
+                $0.queueID = id
+                $0.queuePosition = position
+            }
+            if target?.isRunning == true {
+                if item.state == .notStarted || item.state == .paused { change(item.id) { $0.state = .waiting } }
+            } else if item.isInTurn {
+                halt(item.id, as: stoppedState)
+            }
+        }
+        changed()
+    }
+
+    public func reorder(queue id: UUID, itemIDs: [UUID]) {
+        let files = items(inQueue: id).map(\.id)
+        let order = itemIDs.filter(files.contains) + files.filter { !itemIDs.contains($0) }
+        for (position, file) in order.enumerated() { change(file) { $0.queuePosition = position } }
+        changed()
+    }
+
+    public func retryFailed(_ report: QueueReport) {
+        let failed = Set(report.failed.map(\.id))
+        for item in items where failed.contains(item.id) && !item.state.isFinished && !item.state.isActive {
+            forgetTries(item.id)
+            change(item.id) { $0.state = .waiting }
+        }
+        // Runs the queue for these files only: the others are not in turn.
+        if let queue = queue(report.queueID), !queue.isRunning {
+            changeQueue(queue.id) { $0.isRunning = true }
+            queueRuns[queue.id] = QueueRun(startedAt: now)
+        }
+        changed()
+    }
+
+    // MARK: The end of a queue
+
+    /// Called when a download has finished or failed for good. Reports the queue when nothing is left to do in it.
+    func record(_ row: QueueReport.Row, inQueue id: UUID?) {
+        if let queue = id.flatMap(queue), queue.isRunning {
+            var run = queueRuns[queue.id] ?? QueueRun(startedAt: now)
+            run.rows.removeAll { $0.id == row.id }
+            run.rows.append(row)
+            queueRuns[queue.id] = run
+            if !items(inQueue: queue.id).contains(where: { $0.state.isActive || $0.isInTurn }) { finish(queue, run) }
+        }
+        startFinishAction()
+    }
+
+    private func finish(_ queue: DownloadQueue, _ run: QueueRun) {
+        queueRuns[queue.id] = nil
+        // The main queue keeps running, so files added later start by themselves.
+        if !queue.isMain { changeQueue(queue.id) { $0.isRunning = false } }
+        let report = QueueReport(queueID: queue.id, queueName: queue.name, rows: run.rows)
+        heldReports.append(report)
+        heldAction = heldAction.orStronger(queue.whenDone)
+        emit(.queueFinished(report))
+    }
+
+    private func stoppedState(_ item: DownloadItem) -> DownloadState { item.receivedBytes > 0 ? .paused : .notStarted }
+}
+
+extension DownloadItem {
+    /// Would run when its queue starts.
+    var waitsForQueue: Bool {
+        switch state {
+        case .notStarted, .waiting, .paused, .retrying: true
+        case .failed(let failure): failure.isTemporary
+        default: false
+        }
+    }
+}
