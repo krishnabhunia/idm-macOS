@@ -2,7 +2,7 @@ import Foundation
 
 /// Downloads video and audio from ordinary files, HLS and DASH.
 public struct MediaFetcher: MediaFetching {
-    typealias SessionMaker = @Sendable (ProxySettings, String?, Credential?, _ loginHost: String?) -> any MediaSession
+    typealias SessionMaker = @Sendable (ProxySettings, String?, Credential?, _ loginURL: URL?) -> any MediaSession
 
     private let limiter: any SpeedLimiting
     private let joining: MediaJoiners
@@ -15,7 +15,7 @@ public struct MediaFetcher: MediaFetching {
     public init(limiter: any SpeedLimiting, joiners: [any MediaJoining],
                 proxy: @escaping @Sendable () async -> (ProxySettings, String?) = { (ProxySettings(), nil) }) {
         self.init(limiter: limiter, joiners: joiners, proxy: proxy, retryDelay: { .seconds(1 << ($0 - 1)) }) {
-            HTTPMediaSession(proxy: $0, proxyPassword: $1, credential: $2, loginHost: $3)
+            HTTPMediaSession(proxy: $0, proxyPassword: $1, credential: $2, loginURL: $3)
         }
     }
 
@@ -48,7 +48,7 @@ public struct MediaFetcher: MediaFetching {
 
     public func run(_ request: MediaRequest, onEvent: @escaping @Sendable (MediaEvent) -> Void) async throws -> URL {
         guard let root = request.plan.source.root else { throw DownloadFailure.unsupportedMedia("There is nothing to download.") }
-        let session = makeSession(request.proxy, request.proxyPassword, request.credential, root.host)
+        let session = makeSession(request.proxy, request.proxyPassword, request.credential, root)
         let run = MediaRun(request: request, reader: MediaReader(session: session, context: request.context, root: root),
                            limiter: limiter, joining: joining, retryDelay: retryDelay, onEvent: onEvent)
         do { return try await run.run() } catch { throw MediaRun.reported(error) }

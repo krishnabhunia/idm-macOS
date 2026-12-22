@@ -147,7 +147,7 @@ import Testing
         let media = try await inspect(site, "/m.m3u8", context: context)
         #expect(site.headers("/m.m3u8")["Cookie"] == "session=1")
         #expect(site.headers("/v.m3u8")["Cookie"] == nil)
-        #expect(site.headers("/v.m3u8")["Referer"] == "https://example.org/8")
+        #expect(site.headers("/v.m3u8")["Referer"] == "https://example.org/")
         // `run` would take the other site for the owner of the cookies.
         #expect(media.context.cookies == nil)
         site.set("/m2.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=8000,RESOLUTION=640x360\nv.m3u8")

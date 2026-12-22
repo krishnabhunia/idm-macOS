@@ -23,7 +23,7 @@ struct MediaInspector {
         }
         // The cookies belong to `url`. `run` is only told the address of the chosen quality, so they must not go along
         // when that one is on another site.
-        if found.variants.contains(where: { !Self.isSameSite($0.source.root, url) }) { found.context.cookies = nil }
+        if found.variants.contains(where: { !HTTPSupport.isSameSite($0.source.root ?? url, url) }) { found.context.cookies = nil }
     }
 
     // MARK: Ordinary files
@@ -175,10 +175,6 @@ struct MediaInspector {
     private static func name(_ container: String) -> String { container == "webm" ? "WebM" : container.uppercased() }
 
     private static func size(_ bitrate: Int?, _ pieces: [MediaPiece]) -> (bytes: Int64, isEstimate: Bool)? {
-        bitrate.map { (Int64(Double($0) * pieces.reduce(0) { $0 + $1.duration } / 8), true) }
-    }
-
-    private static func isSameSite(_ a: URL?, _ b: URL) -> Bool {
-        a?.scheme == b.scheme && a?.host?.lowercased() == b.host?.lowercased() && a?.port == b.port
+        bitrate.flatMap { Int64(bytes: Double($0) * pieces.reduce(0) { $0 + $1.duration } / 8) }.map { ($0, true) }
     }
 }

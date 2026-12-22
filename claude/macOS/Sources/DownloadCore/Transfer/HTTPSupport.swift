@@ -26,12 +26,37 @@ public enum HTTPSupport {
         return configuration
     }
 
+    /// Whether both addresses belong to the same server: same scheme, host and port.
+    public static func isSameSite(_ a: URL, _ b: URL) -> Bool {
+        a.scheme?.lowercased() == b.scheme?.lowercased() && a.host?.lowercased() == b.host?.lowercased() && a.effectivePort == b.effectivePort
+    }
+
+    /// Whether the login for `url` may be given to this server. One that moves its own address from HTTP to HTTPS is still the same.
+    static func isLoginServer(_ host: String, port: Int, for url: URL) -> Bool {
+        guard host.lowercased() == url.host?.lowercased() else { return false }
+        return port == url.effectivePort || (url.effectivePort == 80 && port == 443)
+    }
+
+    /// What browsers send as `Referer`: the whole address to the same site, only the site to others, nothing from HTTPS to HTTP.
+    static func referrer(_ page: String, for url: URL) -> String? {
+        guard let address = URL(string: page), address.isWeb, var parts = URLComponents(url: address, resolvingAgainstBaseURL: true) else { return nil }
+        parts.fragment = nil
+        parts.user = nil
+        parts.password = nil
+        if !isSameSite(address, url) {
+            if address.scheme?.lowercased() == "https", url.scheme?.lowercased() == "http" { return nil }
+            parts.path = "/"
+            parts.query = nil
+        }
+        return parts.string
+    }
+
     /// Asks for the bytes as stored: a compressed reply would not match the byte ranges.
     public static func request(_ url: URL, context: RequestContext, headers: [String: String] = [:]) -> URLRequest {
         var request = URLRequest(url: url)
         request.setValue(context.userAgent ?? defaultUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        if let referrer = context.referrer { request.setValue(referrer, forHTTPHeaderField: "Referer") }
+        if let referrer = context.referrer.flatMap({ Self.referrer($0, for: url) }) { request.setValue(referrer, forHTTPHeaderField: "Referer") }
         if let cookies = context.cookies { request.setValue(cookies, forHTTPHeaderField: "Cookie") }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         return request
@@ -39,9 +64,9 @@ public enum HTTPSupport {
 
     /// The request to follow after a redirect. Cookies and logins stay with the site they belong to.
     public static func redirect(_ next: URLRequest, from old: URL?) -> URLRequest {
-        guard let old, let new = next.url,
-              old.host?.lowercased() != new.host?.lowercased() || old.scheme != new.scheme || old.port != new.port else { return next }
+        guard let old, let new = next.url, !isSameSite(old, new) else { return next }
         var request = next
+        request.setValue(next.value(forHTTPHeaderField: "Referer").flatMap { referrer($0, for: new) }, forHTTPHeaderField: "Referer")
         request.setValue(nil, forHTTPHeaderField: "Cookie")
         request.setValue(nil, forHTTPHeaderField: "Authorization")
         return request
@@ -91,4 +116,8 @@ public enum HTTPSupport {
         }
         #endif
     }
+}
+
+extension URL {
+    var effectivePort: Int { port ?? (scheme?.lowercased() == "https" ? 443 : 80) }
 }

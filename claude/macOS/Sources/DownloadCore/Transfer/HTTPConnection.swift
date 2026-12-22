@@ -119,7 +119,7 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
             #if canImport(FoundationNetworking)
             // Foundation on Linux also reports the 401 it is about to answer with the login.
             if response.statusCode == 401, credential != nil, !state.hasSentLogin,
-               let url = response.url, isLoginServer(url.host, port: url.effectivePort) {
+               let url = response.url, HTTPSupport.isLoginServer(url.host ?? "", port: url.effectivePort, for: loginURL) {
                 state.hasSentLogin = true
                 return true
             }
@@ -170,7 +170,7 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         switch space.authenticationMethod {
         case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM:
             guard !space.isProxy() else { return completionHandler(.performDefaultHandling, nil) }
-            if let credential, challenge.previousFailureCount == 0, isLoginServer(space.host, port: space.port) {
+            if let credential, challenge.previousFailureCount == 0, HTTPSupport.isLoginServer(space.host, port: space.port, for: loginURL) {
                 completionHandler(.useCredential, URLCredential(user: credential.userName, password: credential.password, persistence: .forSession))
             } else {
                 // Lets the 401 through, which becomes `.loginRefused`.
@@ -183,14 +183,4 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
             completionHandler(.performDefaultHandling, nil)
         }
     }
-
-    /// A server that moves its own address from HTTP to HTTPS is still the same server.
-    private func isLoginServer(_ host: String?, port: Int) -> Bool {
-        guard host?.lowercased() == loginURL.host?.lowercased() else { return false }
-        return port == loginURL.effectivePort || (loginURL.effectivePort == 80 && port == 443)
-    }
-}
-
-private extension URL {
-    var effectivePort: Int { port ?? (scheme?.lowercased() == "https" ? 443 : 80) }
 }

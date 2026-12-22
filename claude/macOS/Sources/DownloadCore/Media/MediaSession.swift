@@ -41,13 +41,13 @@ struct MediaReply: Sendable {
     }
 }
 
-/// The real one. The login is offered only to `loginHost`.
+/// The real one. The login is offered only to the server of `loginURL`.
 final class HTTPMediaSession: MediaSession {
     private let session: URLSession
     private let router: ReplyRouter
 
-    init(proxy: ProxySettings, proxyPassword: String?, credential: Credential?, loginHost: String?) {
-        router = ReplyRouter(credential: credential, loginHost: loginHost)
+    init(proxy: ProxySettings, proxyPassword: String?, credential: Credential?, loginURL: URL?) {
+        router = ReplyRouter(credential: credential, loginURL: loginURL)
         session = URLSession(configuration: HTTPSupport.configuration(proxy: proxy, proxyPassword: proxyPassword),
                              delegate: router, delegateQueue: nil)
     }
@@ -151,11 +151,11 @@ private final class Receiver: Sendable {
 private final class ReplyRouter: NSObject, URLSessionDataDelegate, Sendable {
     private let receivers = Mutex<[Int: Receiver]>([:])
     private let credential: Credential?
-    private let loginHost: String?
+    private let loginURL: URL?
 
-    init(credential: Credential?, loginHost: String?) {
+    init(credential: Credential?, loginURL: URL?) {
         self.credential = credential
-        self.loginHost = loginHost
+        self.loginURL = loginURL
     }
 
     func add(_ receiver: Receiver) { receivers.withLock { $0[receiver.task.taskIdentifier] = receiver } }
@@ -188,8 +188,8 @@ private final class ReplyRouter: NSObject, URLSessionDataDelegate, Sendable {
                     completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         let space = challenge.protectionSpace
         let methods = [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest]
-        guard let credential, methods.contains(space.authenticationMethod), !space.isProxy(),
-              space.host.lowercased() == loginHost?.lowercased(), challenge.previousFailureCount == 0 else {
+        guard let credential, let loginURL, methods.contains(space.authenticationMethod), !space.isProxy(),
+              HTTPSupport.isLoginServer(space.host, port: space.port, for: loginURL), challenge.previousFailureCount == 0 else {
             return completionHandler(.performDefaultHandling, nil)
         }
         completionHandler(.useCredential, URLCredential(user: credential.userName, password: credential.password, persistence: .none))

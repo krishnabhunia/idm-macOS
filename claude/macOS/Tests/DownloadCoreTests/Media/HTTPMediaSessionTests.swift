@@ -81,11 +81,11 @@ private final class LocalServer: Sendable {
 }
 
 @Suite struct HTTPMediaSessionTests {
-    private func session(credential: Credential? = nil) -> HTTPMediaSession {
-        HTTPMediaSession(proxy: ProxySettings(mode: .none), proxyPassword: nil, credential: credential, loginHost: "127.0.0.1")
+    private func session(credential: Credential? = nil, loginURL: URL? = nil) -> HTTPMediaSession {
+        HTTPMediaSession(proxy: ProxySettings(mode: .none), proxyPassword: nil, credential: credential, loginURL: loginURL)
     }
     private func reader(_ url: URL, credential: Credential? = nil, cookies: String? = nil) -> MediaReader {
-        MediaReader(session: session(credential: credential), context: RequestContext(cookies: cookies), root: url)
+        MediaReader(session: session(credential: credential, loginURL: url), context: RequestContext(cookies: cookies), root: url)
     }
 
     @Test func readsRepliesAndRanges() async throws {
@@ -126,6 +126,20 @@ private final class LocalServer: Sendable {
         for credential in [nil, Credential(userName: "ann", password: "wrong")] {
             await #expect(throws: DownloadFailure.loginRefused(realm: nil)) { try await reader(url, credential: credential).document(url) }
         }
+    }
+
+    /// Pieces of a stream may be on another port of the same host, where somebody else answers.
+    @Test func theLoginIsForOneServerOnly() async throws {
+        let refusal = "401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Staff\"\r\nContent-Length: 0"
+        let own = try LocalServer { _ in (refusal, Data()) }
+        let other = try LocalServer { _ in (refusal, Data()) }
+        defer { own.stop(); other.stop() }
+        let session = session(credential: Credential(userName: "ann", password: "secret"), loginURL: own.url("/list.m3u8"))
+        for server in [own, other] {
+            try? await session.load(URLRequest(url: server.url("/piece"))) { _ in } onData: { _ in }
+        }
+        #expect(own.requests.withLock { $0.contains { $0.contains("Basic ") } })
+        #expect(other.requests.withLock { !$0.isEmpty && !$0.contains { $0.contains("Basic ") } })
     }
 
     @Test func aConnectionThatBreaksIsNotTheEndOfTheFile() async throws {
