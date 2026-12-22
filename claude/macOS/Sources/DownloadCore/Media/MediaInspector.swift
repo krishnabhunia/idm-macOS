@@ -52,6 +52,7 @@ struct MediaInspector {
     // MARK: HLS
 
     private mutating func inspect(_ master: HLSMaster) async throws {
+        found.parts = master.parts
         let videos = master.variants.filter { !$0.isAudioOnly }
             .sorted { Self.isBetter(($0.height, $0.codecs, $0.bitrate), ($1.height, $1.codecs, $1.bitrate)) }
         let audios = master.variants.filter(\.isAudioOnly).sorted { ($0.bitrate ?? 0) > ($1.bitrate ?? 0) }

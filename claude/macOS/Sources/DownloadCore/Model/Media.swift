@@ -42,10 +42,13 @@ public struct FoundMedia: Codable, Hashable, Sendable, Identifiable {
     /// Best first. Empty when `problem` is set.
     public var variants: [MediaVariant]
     public var problem: MediaProblem?
+    /// Every playlist this stream is made of, also subtitles, other languages and qualities that are not offered.
+    /// A page that loads one of them does not show another video.
+    public var parts: [URL]
     public init(id: UUID = UUID(), title: String, isAudio: Bool = false, page: URL? = nil, context: RequestContext = .init(),
-                variants: [MediaVariant] = [], problem: MediaProblem? = nil) {
+                variants: [MediaVariant] = [], problem: MediaProblem? = nil, parts: [URL] = []) {
         self.id = id; self.title = title; self.isAudio = isAudio; self.page = page; self.context = context
-        self.variants = variants; self.problem = problem
+        self.variants = variants; self.problem = problem; self.parts = parts
     }
 }
 

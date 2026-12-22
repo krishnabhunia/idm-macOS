@@ -44,6 +44,9 @@ import Testing
         #expect(master.variants[2].isAudioOnly)
         #expect(master.audioURL(for: master.variants[2]) == nil)
         #expect(!master.isProtected)
+        // Players load these too, so none of them is another video.
+        #expect(master.parts.map(\.lastPathComponent)
+            == ["low.m3u8", "talk.m3u8", "high.m3u8", "en.m3u8", "1080.m3u8", "360.m3u8", "sound.m3u8", "iframes.m3u8"])
     }
 
     @Test func soundInsideTheVideoHasNoPlaylistOfItsOwn() throws {

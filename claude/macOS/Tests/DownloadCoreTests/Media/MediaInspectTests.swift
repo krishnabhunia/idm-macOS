@@ -55,6 +55,30 @@ import Testing
         #expect(media.variants.map(\.container) == ["mp4"])
     }
 
+    /// Players load all of them, and the browser extension reports what they load.
+    @Test func namesEveryPlaylistOfTheStream() async throws {
+        let site = FakeMediaSite()
+        site.set("/m.m3u8", """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",DEFAULT=YES,URI="en.m3u8"
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",URI="fr.m3u8"
+        #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",URI="words.m3u8"
+        #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,AUDIO="a"
+        high.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=1500000,RESOLUTION=1280x720,AUDIO="a"
+        low.m3u8
+        """)
+        let parts = ["en", "fr", "words", "high", "low"].map { site.url("/\($0).m3u8") }
+        for name in ["en", "high"] { site.set("/\(name).m3u8", list(".ts")) }
+        let media = try await inspect(site, "/m.m3u8")
+        #expect(media.variants.count == 2)
+        #expect(media.parts == parts)
+        // Also when nothing can be downloaded.
+        for name in ["en", "high"] { site.set("/\(name).m3u8", list(".ts", end: false)) }
+        let live = try await inspect(site, "/m.m3u8")
+        #expect(live.problem == .live && live.parts == parts)
+    }
+
     @Test func soundOnlyStreamsShowTheirBitRates() async throws {
         let site = FakeMediaSite()
         site.set("/m.m3u8", """

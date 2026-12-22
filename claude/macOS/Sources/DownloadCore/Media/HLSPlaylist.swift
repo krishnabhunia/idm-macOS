@@ -64,6 +64,8 @@ struct HLSMaster: Sendable {
     var variants: [Variant] = []
     var audio: [Rendition] = []
     var isProtected = false
+    /// Every playlist it names, also subtitles and other languages.
+    var parts: [URL] = []
 
     init(_ lines: [String], base: URL) throws(MediaProblem) {
         var pending: [String: String]?
@@ -72,15 +74,19 @@ struct HLSMaster: Sendable {
                 pending = HLSPlaylist.attributes(text)
             } else if let text = line.value(of: "#EXT-X-MEDIA:") {
                 let values = HLSPlaylist.attributes(text)
+                addPart(values["URI"], base)
                 guard values["TYPE"] == "AUDIO", let group = values["GROUP-ID"] else { continue }
                 var url: URL?
                 if let uri = values["URI"] { url = try .inPlaylist(uri, base: base) }
                 audio.append(Rendition(group: group, url: url, isDefault: values["DEFAULT"] == "YES",
                                        isAutoselected: values["AUTOSELECT"] == "YES"))
+            } else if let text = line.value(of: "#EXT-X-I-FRAME-STREAM-INF:") {
+                addPart(HLSPlaylist.attributes(text)["URI"], base)
             } else if let text = line.value(of: "#EXT-X-SESSION-KEY:") {
                 if HLSMedia.isProtected(HLSPlaylist.attributes(text)) { isProtected = true }
             } else if !line.hasPrefix("#"), let values = pending {
                 pending = nil
+                addPart(line, base)
                 let size = (values["RESOLUTION"] ?? "").lowercased().split(separator: "x").compactMap { Int($0) }
                 variants.append(Variant(
                     url: try .inPlaylist(line, base: base),
@@ -89,6 +95,10 @@ struct HLSMaster: Sendable {
                     codecs: MediaCodecs.list(values["CODECS"]), audioGroup: values["AUDIO"]))
             }
         }
+    }
+
+    private mutating func addPart(_ text: String?, _ base: URL) {
+        if let text, let url = try? URL.inPlaylist(text, base: base), !parts.contains(url) { parts.append(url) }
     }
 
     /// The separate audio playlist that belongs to a variant, or nil when the sound is inside the video pieces.
