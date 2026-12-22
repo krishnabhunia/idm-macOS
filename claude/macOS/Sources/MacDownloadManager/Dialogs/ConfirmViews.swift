@@ -34,11 +34,9 @@ struct ConfirmPauseView: View {
     private func proceed() {
         closePrompt()
         guard quits else { return manager.pause(ids) }
-        let manager = manager
-        Task {
-            await manager.shutdown()
-            NSApp.terminate(nil)
-        }
+        // The app delegate stops the downloads and saves before the app quits.
+        model.isQuitConfirmed = true
+        NSApp.terminate(nil)
     }
 }
 

@@ -167,10 +167,10 @@ private extension Prompt {
         }
     }
 
-    /// Asked for in another app (a browser, the clipboard), or running out of time.
+    /// Asked for in another app (a browser, the clipboard, the Dock), or running out of time.
     var needsAnswerNow: Bool {
         switch self {
-        case .fileInfo, .duplicate, .pendingLogin, .linkList(.browser), .countdown: true
+        case .fileInfo, .duplicate, .pendingLogin, .linkList(.browser), .countdown, .confirmPauseAndQuit: true
         default: false
         }
     }

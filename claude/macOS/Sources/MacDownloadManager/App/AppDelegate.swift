@@ -123,12 +123,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if isReadyToQuit { return .terminateNow }
-        let running = Set(manager.items.filter(\.state.isActive).map(\.id))
-        if manager.bytesLostByPausing(running) > 0, !windows.isShowing(.confirmPauseAndQuit) {
+        if shutdown == nil, model.mustAskBeforeQuitting {
+            // Quitting from the Dock or at log-out does not bring the app to the front.
+            sender.activate()
             model.open(.confirmPauseAndQuit)
             return .terminateCancel
         }
+        // A number or a password that is still being typed is saved when its field is left, a moment after this.
+        for window in sender.windows { window.makeFirstResponder(nil) }
         let shutdown = shutdown ?? Task {
+            try? await Task.sleep(for: .milliseconds(100))
             await manager.shutdown()
             model.browsers.stop()
             isReadyToQuit = true

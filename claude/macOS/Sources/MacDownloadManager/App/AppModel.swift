@@ -18,6 +18,9 @@ final class AppModel {
     /// The settings tab shown last. "Settings" opens it again.
     @ObservationIgnored var settingsTab = SettingsTab.general
 
+    /// The user chose "Quit anyway".
+    @ObservationIgnored var isQuitConfirmed = false
+
     /// Download whose status window should open on its "Speed limit" tab. That window reads it once, then clears it.
     var statusTabRequest: UUID?
 
@@ -38,6 +41,9 @@ final class AppModel {
     }
 
     func pauseAll() { pauseFiles(Set(manager.items.map(\.id))) }
+
+    /// True when quitting would throw data away and the user has not agreed to that yet.
+    var mustAskBeforeQuitting: Bool { !isQuitConfirmed && manager.bytesLostByPausing(Set(manager.items.map(\.id))) > 0 }
 
     func askToRemove(_ ids: Set<UUID>) { if !ids.isEmpty { open(.confirmRemove(ids)) } }
 
