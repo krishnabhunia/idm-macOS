@@ -21,7 +21,7 @@ import Testing
         #expect(item.totalBytes == 1000 && item.receivedBytes == 1000)
         #expect(bench.fileExists("Compressed/a.zip"))
         #expect(!bench.partExists(id))
-        #expect(bench.system.marked == ["a.zip"])
+        #expect(bench.system.marked == ["\(id).part", "a.zip"], "marked before it reaches the folder, too")
         #expect(bench.events(of: id) == ["started", "finished"])
         #expect(bench.manager.progress.isEmpty)
         #expect(bench.manager.secondsLeft(id) == nil)
@@ -49,6 +49,30 @@ import Testing
         await bench.until("finished", { bench.state(id) == .finished })
         #expect(bench.transfer.runs.count == 1, "only the move is tried again")
         #expect(bench.fileExists("Other/a.zip"))
+    }
+
+    @Test func replacingKeepsTheOldFileWhenTheNewOneCannotBePutThere() async throws {
+        let bench = Bench()
+        let old = bench.add("a.pdf")[0]
+        await bench.finish("a.pdf")
+        bench.manager.settings.showsFileInfo = true
+        let pending = await bench.manager.propose(bench.url("a.pdf"))
+        var new = try #require(bench.manager.resolveDuplicate(pending.id, choice: .replace, always: false))
+        try bench.write("Blocked") // A file where the folder should be.
+        new.folder = bench.downloads.appendingPathComponent("Blocked", isDirectory: true)
+        let id = try #require(await bench.manager.confirm(new, start: .now))
+        await bench.until("runs", { bench.state(id) == .downloading && bench.transfer.isRunning(bench.address("a.pdf")) })
+        bench.transfer.finish(bench.address("a.pdf"))
+        await bench.until("failed", { bench.state(id)?.isFailed == true && bench.manager.runs.isEmpty })
+        #expect(bench.state(old) == .finished)
+        #expect(bench.system.trashed.isEmpty)
+        #expect(bench.fileExists("Documents/a.pdf"))
+        try bench.manager.changeFolder(id, to: bench.downloads.appendingPathComponent("Documents"))
+        bench.manager.resume([id])
+        await bench.until("finished", { bench.state(id) == .finished })
+        #expect(bench.manager.item(old) == nil)
+        #expect(bench.system.trashed == ["a.pdf"])
+        #expect(bench.manager.item(id)?.fileName == "a.pdf")
     }
 
     @Test func opensTheFileWhenAsked() async {

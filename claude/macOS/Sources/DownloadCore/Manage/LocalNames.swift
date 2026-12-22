@@ -15,7 +15,8 @@ enum LocalNames {
 /// Moves finished files to their folder. One at a time, so two files never pick the same free name.
 actor FileMover {
     /// Never overwrites: takes the next free name. Returns where the file is now.
-    func move(_ file: URL, to folder: URL, named name: String) async throws -> URL {
+    /// `makeRoom` runs when the file is on the right disk, just before it gets its name.
+    func move(_ file: URL, to folder: URL, named name: String, makeRoom: @MainActor () -> Void = {}) async throws -> URL {
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         var file = file
@@ -32,6 +33,7 @@ actor FileMover {
             }.value
             file = copy
         }
+        await makeRoom()
         let target = folder.appendingPathComponent(FileNames.unique(name, in: folder))
         try files.moveItem(at: file, to: target)
         return target

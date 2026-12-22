@@ -105,6 +105,22 @@ import Testing
         #expect(bench.fileExists("Compressed/b.zip"))
     }
 
+    @Test func theTrashNeverGetsTheFileOfAnotherEntry() async throws {
+        let bench = Bench()
+        let old = bench.add("a.zip")[0]
+        await bench.finish("a.zip")
+        try FileManager.default.removeItem(at: bench.manager.items[0].fileURL)
+        let new = bench.manager.addBatch([bench.manager.batchEntry(for: bench.url("b.zip"))], folder: nil, categoryID: nil, start: .now)[0]
+        bench.manager.change(new) { $0.fileName = "a.zip" }
+        await bench.finish("b.zip")
+        #expect(bench.manager.item(new)?.fileURL == bench.manager.item(old)?.fileURL)
+        bench.manager.remove([old], movesFilesToTrash: true)
+        #expect(bench.system.trashed.isEmpty)
+        #expect(bench.fileExists("Compressed/a.zip"))
+        bench.manager.remove([new], movesFilesToTrash: true)
+        #expect(bench.system.trashed == ["a.zip"])
+    }
+
     // MARK: A new URL
 
     private func expired(_ bench: Bench) async -> UUID {

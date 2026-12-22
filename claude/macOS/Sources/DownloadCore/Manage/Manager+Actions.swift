@@ -47,7 +47,9 @@ extension DownloadManager {
     public func remove(_ ids: Set<UUID>, movesFilesToTrash: Bool) {
         for item in items where ids.contains(item.id) {
             if item.state.isFinished {
-                if movesFilesToTrash { try? dependencies.system.moveToTrash(item.fileURL) }
+                // Another entry may have a newer file in the same place.
+                let isShared = items.contains { !ids.contains($0.id) && $0.state.isFinished && $0.fileURL.path == item.fileURL.path }
+                if movesFilesToTrash, !isShared { try? dependencies.system.moveToTrash(item.fileURL) }
             } else {
                 stopRun(item.id, .deletingData)
             }

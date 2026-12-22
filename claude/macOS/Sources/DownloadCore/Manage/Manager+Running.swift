@@ -275,12 +275,12 @@ extension DownloadManager {
             if LocalNames.fileType(name) == media.container { name = (name as NSString).deletingPathExtension }
             name += "." + file.url.pathExtension
         }
-        if let oldID = replacements[id], let old = self.item(oldID) {
+        // The mark goes along with the file, so it is never in the folder without one.
+        dependencies.system.markAsDownloaded(file.url, from: item.url, page: item.context.sourcePage)
+        return try await mover.move(file.url, to: item.folder, named: name) { [weak self] in
             // To the Trash, not deleted. If that fails, the new file gets a free name instead.
-            try? dependencies.system.moveToTrash(old.fileURL)
-            remove([oldID], movesFilesToTrash: false)
+            if let old = self?.replacements[id] { self?.remove([old], movesFilesToTrash: true) }
         }
-        return try await mover.move(file.url, to: item.folder, named: name)
     }
 
     private func moveFailure(_ error: any Error, for id: UUID) -> DownloadFailure {
