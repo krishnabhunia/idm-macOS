@@ -1,0 +1,94 @@
+name: Claude macOS app
+
+on:
+  pull_request:
+    paths:
+      - "claude/**"
+      - ".github/workflows/claude-macos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: claude/macOS
+    env:
+      APP: build/Mac Internet Files Download Manager.app
+      PICTURES_DIR: ${{ github.workspace }}/claude/macOS/build/pictures
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Show versions
+        run: sw_vers && xcodebuild -version && swift --version
+
+      - name: Build
+        run: swift build --build-tests
+
+      - name: Test
+        run: swift test
+
+      - name: Build the app
+        run: scripts/build-app.sh
+
+      - name: Check the signature
+        run: codesign --verify --strict --deep --verbose=2 "$APP"
+
+      - name: Start the app and check that it stays open
+        run: |
+          open "$APP"
+          sleep 8
+          pid="$(pgrep -x MacDownloadManager)" || { echo "The app is not running"; exit 1; }
+          mkdir -p "$PICTURES_DIR"
+          screencapture -x "$PICTURES_DIR/started-app.png" || echo "No screen to take a picture of"
+          kill "$pid"
+
+      - name: Zip the app
+        run: ditto -c -k --keepParent "$APP" "build/Mac Internet Files Download Manager.zip"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v5
+        with:
+          name: mac-internet-files-download-manager
+          path: claude/macOS/build/Mac Internet Files Download Manager.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: pictures
+          path: claude/macOS/build/pictures
+          retention-days: 30
+
+      - name: Show crash reports
+        if: failure()
+        run: cat ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -n 400 || true
+
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: claude/common/browser-extension
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
