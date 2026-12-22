@@ -11,6 +11,11 @@ identity="$2"
 src="$3"
 app="$4"
 here="$(cd "$(dirname "$0")" && pwd)"
+minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$here/Info.plist")
+if [[ $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$src/Contents/Info.plist") != "$minimum" ]]; then
+    echo "Rebuild IDM.app for macOS $minimum before adding the Safari extension." >&2
+    exit 1
+fi
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 "$here/../build.sh" "$temp/browser"
@@ -38,7 +43,7 @@ ENTITLEMENTS
 done
 # A standard Safari Web Extension target, built without modifying an Xcode project.
 xcrun --sdk macosx swiftc -swift-version 5 -O -parse-as-library -application-extension \
-    -target "$(uname -m)-apple-macosx13.0" -module-name IDMSafari \
+    -target "$(uname -m)-apple-macosx$minimum" -module-name IDMSafari \
     -framework SafariServices -framework Security -Xlinker -e -Xlinker _NSExtensionMain \
     "$here/../Protocol/BrowserProtocol.swift" "$here/Handler.swift" \
     -o "$ext/Contents/MacOS/IDMSafari"

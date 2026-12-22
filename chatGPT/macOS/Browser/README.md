@@ -1,6 +1,6 @@
 # Browser integration for IDM on macOS
 
-Build IDM.app first, move it to its final location, and open it once. The app bundle must contain both IDMApp and IDMBridge in Contents/MacOS. In IDM Settings, choose the browsers that can send requests. An extension must also be installed and enabled in each browser you choose.
+The app, native browser helper and Safari extension require macOS 27.0 or later. Build IDM.app first, move it to its final location, and open it once. The app bundle must contain both IDMApp and IDMBridge in Contents/MacOS. In IDM Settings, choose the browsers that can send requests. An extension must also be installed and enabled in each browser you choose.
 
 Run these commands from chatGPT/macOS. Building the extensions only writes unpacked files under .build/Browser.
 

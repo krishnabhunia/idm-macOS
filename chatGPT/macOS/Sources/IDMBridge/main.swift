@@ -23,6 +23,7 @@ private func process() throws -> Bool {
     guard message.browser != "Safari" else { return false }
 
     #if os(macOS)
+    guard IDMRuntime.supports() else { return false }
     let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
     let app = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     guard app.pathExtension == "app", Bundle(url: app)?.bundleIdentifier == "com.krishnabhunia.idm"

@@ -4,7 +4,7 @@ A native SwiftUI and AppKit download manager. The main window combines a categor
 
 ## Build and run on a Mac
 
-Use macOS 13 or later and an Xcode toolchain with Swift 5.9 or newer. The app has no third-party package dependencies. From the repository root, run these commands.
+IDM requires macOS 27.0 or later. Build with an Xcode toolchain that supports the macOS 27 deployment target. The app has no third-party package dependencies. From the repository root, run these commands.
 
 ~~~sh
 cd chatGPT/macOS

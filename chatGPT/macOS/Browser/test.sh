@@ -1,6 +1,10 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
+if [[ $(uname -s) == Darwin ]]; then
+    MACOSX_DEPLOYMENT_TARGET=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Safari/Info.plist)
+    export MACOSX_DEPLOYMENT_TARGET
+fi
 testdir="$(mktemp -d)"
 trap 'rm -rf "$testdir"' EXIT
 node --test Tests/*.test.cjs

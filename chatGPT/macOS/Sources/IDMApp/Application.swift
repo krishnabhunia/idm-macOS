@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import IDMBridgeProtocol
 
 @main
 @MainActor
@@ -8,6 +9,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
 
     static func main() {
+        guard IDMRuntime.supports() else {
+            FileHandle.standardError.write(Data("IDM requires macOS 27 or later.\n".utf8))
+            return
+        }
         let app = NSApplication.shared
         let delegate = Application()
         app.setActivationPolicy(.regular)

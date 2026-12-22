@@ -10,6 +10,9 @@ struct ProtocolTests {
     }
 
     static func main() throws {
+        precondition(!IDMRuntime.supports(macOS: .init(majorVersion: 26, minorVersion: 9, patchVersion: 9)))
+        precondition(IDMRuntime.supports(macOS: .init(majorVersion: 27, minorVersion: 0, patchVersion: 0)))
+        precondition(IDMRuntime.supports(macOS: .init(majorVersion: 28, minorVersion: 0, patchVersion: 0)))
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? fm.removeItem(at: root) }

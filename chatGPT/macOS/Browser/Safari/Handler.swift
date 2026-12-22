@@ -10,7 +10,7 @@ final class SafariHandler: NSObject, NSExtensionRequestHandling {
         let payload = item?.userInfo?[SFExtensionMessageKey] as? [String: Any]
         DispatchQueue.global(qos: .userInitiated).async {
             let accepted: Bool
-            if let payload,
+            if IDMRuntime.supports(), let payload,
                let data = try? JSONSerialization.data(withJSONObject: payload),
                let message = try? BrowserMessage.decode(data),
                message.browser == "Safari",

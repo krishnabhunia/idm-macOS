@@ -17,4 +17,4 @@ targets += [
 ]
 #endif
 
-let package = Package(name: "IDM", platforms: [.macOS(.v13)], targets: targets)
+let package = Package(name: "IDM", platforms: [.macOS("27.0")], targets: targets)

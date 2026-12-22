@@ -6,6 +6,13 @@ import Security
 import Glibc
 #endif
 
+/// Browsers can invoke the native executable directly, bypassing Launch Services.
+public enum IDMRuntime {
+    public static func supports(macOS version: OperatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion) -> Bool {
+        version.majorVersion >= 27
+    }
+}
+
 /// The extension only sends links. Browser cookies, authentication headers, and
 /// the user's download path are deliberately absent from the wire format.
 public struct WebFile: Codable, Sendable {
