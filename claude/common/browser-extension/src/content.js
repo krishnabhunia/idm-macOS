@@ -198,5 +198,6 @@
     else if (message.type === "media") showMedia(message.media);
     else if (message.type === "collectLinks") answer(collectLinks(message.selected));
   });
-  send({ type: "pageStarted" });
+  // A script put into a page that was open already must not make the background script forget what it found there.
+  if (document.readyState === "loading") send({ type: "pageStarted" });
 })();

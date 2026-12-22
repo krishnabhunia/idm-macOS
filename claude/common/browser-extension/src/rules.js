@@ -72,8 +72,17 @@ export function isDownload(disposition, mimeType) {
 export function mediaKind(url, mimeType, requestType) {
   const type = plainType(mimeType);
   if (/^(application|audio)\/(vnd\.apple\.|x-)?mpegurl$/.test(type) || type === "application/dash+xml") return "stream";
-  if (/\.(m3u8|mpd)$/i.test(parse(url)?.pathname ?? "")) return "stream";
+  const path = parse(url)?.pathname ?? "";
+  if (/\.(m3u8|mpd)$/i.test(path)) return "stream";
+  if (/\.(m4s|cmfv|cmfa)$/i.test(path) || type === "video/iso.segment") return null;
   return requestType === "media" && /^(video|audio)\//.test(type) && type !== "video/mp2t" ? "file" : null;
+}
+
+/** The address without what players add each time they load a low-latency live playlist again. */
+export function mediaAddress(url) {
+  const [address, query] = url.replace(/#.*/, "").split(/\?(.*)/s);
+  const rest = query?.split("&").filter((part) => !part.startsWith("_HLS_")).join("&");
+  return rest ? `${address}?${rest}` : address;
 }
 
 /** What browsers send by default: the whole address on the same site, only the site for others, nothing from https to http. */

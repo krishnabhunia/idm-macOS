@@ -18,10 +18,12 @@ import Foundation
 //   settings         id?, captures, fileTypes [String], smallestBytes, excludedSites [String], showsVideoButton
 //   accepted         id
 //   declined         id, reason ("appNotOpen", "leftToBrowser", "onlyBrowserCanFetch" or "invalidMessage")
-//   mediaFound       id, media {id, title, isAudio, variants [{id, label, container, size?, sizeIsEstimate, source}], problem?}
+//   mediaFound       id, media {id, title, isAudio, variants [{id, label, container, size?, sizeIsEstimate, source}], parts? [url], problem?}
 //   pong             id, appVersion
 //   returnToBrowser  url
 //   testDownload     url
+//
+// `parts` are all playlists that belong to the same stream: the extension does not report them again.
 //
 // `hello` is answered with `settings`; `download`, `links` and `downloadMedia` with `accepted` or `declined`; `media` with
 // `mediaFound` or `declined`; `ping` with `pong`. Cookies belong to the host of `url` only and must not go anywhere else.

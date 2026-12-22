@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 import { startBackground } from "../src/main.js";
 import { fakeBrowser, RULES, settle } from "./fake-browser.js";
 
@@ -144,6 +145,61 @@ test("a new page starts with an empty list", async () => {
   assert.equal((await ask(api, { type: "popup", tabId: 1 })).media.length, 1, "a frame is not a new page");
   await ask(api, { type: "pageStarted" }, { tab: api.tab, frameId: 0 });
   assert.equal((await ask(api, { type: "popup", tabId: 1 })).media.length, 0);
+});
+
+test("other playlists of a stream are not media of their own", async () => {
+  const parts = ["low", "french", "subtitles"].map((name) => `https://v.example/${name}.m3u8`);
+  for (const media of [{ parts }, { parts, variants: [], problem: "live" }]) {
+    const api = start({ answer: (message) => (message.type === "media" ? found(media) : undefined) });
+    await settle();
+    play(api, "https://v.example/master.m3u8");
+    for (const url of parts) play(api, url);
+    await settle();
+    assert.deepEqual(sent(api, "media").map(({ url }) => url), ["https://v.example/master.m3u8"]);
+  }
+});
+
+test("a live playlist that is loaded again and again is reported once", async () => {
+  const api = start({ answer: () => found({ variants: [], problem: "live" }) });
+  await settle();
+  for (const query of ["?t=a%2Bb+c", "?t=a%2Bb+c&_HLS_msn=12&_HLS_part=2", "?_HLS_msn=13&t=a%2Bb+c&_HLS_skip=YES"]) play(api, `https://v.example/live.m3u8${query}`);
+  play(api, "https://v.example/other.m3u8?_HLS_msn=1");
+  await settle();
+  assert.deepEqual(sent(api, "media").map(({ url }) => url), ["https://v.example/live.m3u8?t=a%2Bb+c", "https://v.example/other.m3u8"]);
+});
+
+test("media the app went away on is not sent again, and the next one is", async () => {
+  let isBroken = true;
+  const api = start({
+    answer: ({ type, id }) => {
+      if (type !== "media") return undefined;
+      if (!isBroken) return found();
+      // What the helper says when the app is gone.
+      api.port.onMessage.fire({ type: "declined", id: api.calls.sent[0].id, reason: "appNotOpen" });
+      return { type: "declined", id, reason: "appNotOpen" };
+    },
+  });
+  await settle();
+  play(api, "https://v.example/broken.m3u8");
+  await settle();
+  isBroken = false;
+  api.port.onMessage.fire({ type: "settings", id: api.calls.sent[0].id, ...RULES });
+  play(api, "https://v.example/master.m3u8");
+  await settle();
+  assert.deepEqual(sent(api, "media").map(({ url }) => url), ["https://v.example/broken.m3u8", "https://v.example/master.m3u8"]);
+  assert.equal(api.calls.badges[1], "1");
+});
+
+test("only a script that came with the page says that a new page started", async () => {
+  const code = await readFile(new URL("../src/content.js", import.meta.url), "utf8");
+  const messages = (readyState) => {
+    const list = [];
+    const api = { runtime: { id: "test", sendMessage: async ({ type }) => { list.push(type); }, onMessage: { addListener() {} } } };
+    runInNewContext(code, { chrome: api, downloadUI: { css: "" }, addEventListener() {}, document: { readyState, addEventListener() {} } });
+    return list;
+  };
+  assert.deepEqual(messages("loading"), ["pageStarted"]);
+  assert.deepEqual(messages("complete"), [], "this one was put into a page that was open already");
 });
 
 test("manifests agree with the names the app uses", async () => {

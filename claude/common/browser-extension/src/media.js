@@ -2,7 +2,7 @@
 
 import { cookieHeader, storeOfTab } from "./cookies.js";
 import { askPage, showNote } from "./page.js";
-import { isExcluded, mediaKind, referrerFor } from "./rules.js";
+import { isExcluded, mediaAddress, mediaKind, referrerFor } from "./rules.js";
 
 const APP_NAME = "Mac Internet Files Download Manager";
 
@@ -27,7 +27,7 @@ export class Media {
     // The smallest size keeps out clicks and other sounds of the page.
     const size = Number(header("content-range")?.split("/")[1] ?? header("content-length"));
     if (kind === "file" && size > 0 && size < rules.smallestBytes) return;
-    const url = details.url.replace(/#.*/, "");
+    const url = mediaAddress(details.url);
     await this.inOrder(details.tabId, () => this.add(details.tabId, { url, frameId: details.frameId, mimeType, referrer: referrerFor(page, url), media: null }));
   }
 
@@ -49,16 +49,21 @@ export class Media {
   /** Fills in `entry.media`. Without the app it stays null and is tried again when the app opens. */
   async report(tabId, entry) {
     const tab = await this.api.tabs.get(tabId);
+    const wasOpen = this.app.isOpen;
     const answer = await this.app.request({
-      type: "media", url: entry.url, title: tab.title || new URL(entry.url).hostname, page: tab.url, mimeType: entry.mimeType,
-      referrer: entry.referrer, userAgent: navigator.userAgent, cookies: await cookieHeader(this.api, entry.url, await storeOfTab(this.api, tab)),
+      type: "media", url: entry.url, title: tab.title || new URL(entry.url).hostname, mimeType: entry.mimeType,
+      page: tab.url, referrer: entry.referrer,
+      userAgent: navigator.userAgent, cookies: await cookieHeader(this.api, entry.url, await storeOfTab(this.api, tab)),
     });
     const list = this.state.tab(tabId);
     if (!list.entries.includes(entry)) return; // The tab shows another page by now.
     if (answer.type === "mediaFound") {
       entry.media = answer.media;
-      list.known.push(...answer.media.variants.flatMap(({ source }) => [source?.hls?.video, source?.hls?.audio]).filter(Boolean));
-    } else if (answer.reason !== "appNotOpen") {
+      const { variants, parts = [] } = answer.media;
+      // The other playlists of the stream: its qualities, languages and subtitles.
+      list.known.push(...variants.flatMap(({ source }) => [source?.hls?.video, source?.hls?.audio]).filter(Boolean), ...parts);
+    } else if (answer.reason !== "appNotOpen" || (wasOpen && !this.app.isOpen)) {
+      // An app that went away while it looked at this one may have crashed on it, so it is not sent again.
       list.entries.splice(list.entries.indexOf(entry), 1);
     }
     await this.state.save();
@@ -68,7 +73,10 @@ export class Media {
   /** The app has just opened: ask about what was found before. */
   async reportWaiting() {
     for (const [tabId, { entries }] of Object.entries(this.state.tabs)) {
-      for (const entry of entries.filter((entry) => !entry.media)) this.inOrder(Number(tabId), () => this.report(Number(tabId), entry));
+      for (const entry of entries.filter((entry) => !entry.media)) {
+        // An answer may still come before its turn.
+        this.inOrder(Number(tabId), () => (entry.media ? undefined : this.report(Number(tabId), entry)));
+      }
     }
   }
 

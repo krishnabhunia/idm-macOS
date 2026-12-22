@@ -64,6 +64,9 @@ test("media: playlists and files, but not the pieces of a stream", () => {
   assert.equal(mediaKind("https://e.org/v.mp4", "video/mp4", "media"), "file");
   assert.equal(mediaKind("https://e.org/seg1.m4s", "video/mp4", "xmlhttprequest"), null);
   assert.equal(mediaKind("https://e.org/1.ts", "video/mp2t", "media"), null);
+  // Browsers that play streams themselves ask for the pieces as media.
+  assert.equal(mediaKind("https://e.org/seg1.m4s?x=1", "video/mp4", "media"), null);
+  assert.equal(mediaKind("https://e.org/1", "video/iso.segment", "media"), null);
   assert.equal(mediaKind("https://e.org/data", "application/json", "xmlhttprequest"), null);
 });
 
