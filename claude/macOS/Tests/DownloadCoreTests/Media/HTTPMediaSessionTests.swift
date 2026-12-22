@@ -172,8 +172,31 @@ private final class LocalServer: Sendable {
         #endif
     }
 
+    @Test(.timeLimit(.minutes(1))) func aSlowDownloadHoldsTheServerBack() async throws {
+        let size = 60 << 20
+        let server = try LocalServer { _ in ("200 OK\r\nContent-Length: \(size)", Data(count: size)) }
+        defer { server.stop() }
+        let connection = HTTPConnection(TransferRequest(id: UUID(), url: server.url("/"), partFile: FileManager.default.temporaryDirectory))
+        defer { connection.invalidate() }
+        _ = try await connection.open(URLRequest(url: server.url("/")))
+        var received = 0
+        var ahead = -1
+        while let data = try await connection.read() {
+            while received == 0, case let now = server.sent.withLock({ $0 }), now != ahead {
+                ahead = now
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            received += data.count
+        }
+        #expect(received == size)
+        #if canImport(Darwin)
+        #expect(ahead < size / 2)
+        #endif
+    }
+
+    /// Without a content type macOS waits for 512 bytes to guess one, before it hands anything over.
     @Test(.timeLimit(.minutes(1))) func cancellingEndsTheRequest() async throws {
-        let server = try LocalServer(staysOpen: true) { _ in ("200 OK\r\nContent-Length: 1000", Data(count: 10)) }
+        let server = try LocalServer(staysOpen: true) { _ in ("200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: 1000", Data(count: 10)) }
         defer { server.stop() }
         let (started, signal) = AsyncStream.makeStream(of: Void.self)
         let task = Task {

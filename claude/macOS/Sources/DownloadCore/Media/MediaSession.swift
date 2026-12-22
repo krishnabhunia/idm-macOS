@@ -48,8 +48,12 @@ final class HTTPMediaSession: MediaSession {
 
     init(proxy: ProxySettings, proxyPassword: String?, credential: Credential?, loginURL: URL?) {
         router = ReplyRouter(credential: credential, loginURL: loginURL)
+        // A queue of its own, because it may have to wait for the reader.
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.underlyingQueue = DispatchQueue(label: "HTTPMediaSession")
         session = URLSession(configuration: HTTPSupport.configuration(proxy: proxy, proxyPassword: proxyPassword),
-                             delegate: router, delegateQueue: nil)
+                             delegate: router, delegateQueue: queue)
     }
 
     deinit { session.invalidateAndCancel() }
@@ -78,42 +82,44 @@ private final class Receiver: Sendable {
     private struct State {
         var events: [Event] = []
         var buffered = 0
-        var isSuspended = false
+        var isFull = false
         var end: Result<Void, any Error>?
         var reader: CheckedContinuation<Event?, any Error>?
     }
     private static let most = 1 << 20
-    /// Foundation on Linux begins a suspended request again from its first byte, so there everything is buffered.
-    #if canImport(Darwin)
-    private static let canSuspend = true
-    #else
-    private static let canSuspend = false
-    #endif
 
     let task: URLSessionDataTask
     private let state = Mutex(State())
+    /// Signalled when a full buffer has room again, or the request has ended.
+    private let room = DispatchSemaphore(value: 0)
 
     init(_ task: URLSessionDataTask) { self.task = task }
 
+    /// Returns only when there is room for more. Suspending the task does not help: macOS goes on receiving.
     func add(_ event: Event) {
-        let reader = state.withLock { state -> CheckedContinuation<Event?, any Error>? in
-            guard state.end == nil else { return nil }
-            if let reader = state.reader { state.reader = nil; return reader }
+        let (reader, isFull) = state.withLock { state -> (CheckedContinuation<Event?, any Error>?, Bool) in
+            guard state.end == nil else { return (nil, false) }
+            if let reader = state.reader { state.reader = nil; return (reader, false) }
             state.events.append(event)
             if case .data(let data) = event { state.buffered += data.count }
-            if Self.canSuspend, state.buffered > Self.most, !state.isSuspended {
-                state.isSuspended = true
-                task.suspend()
-            }
-            return nil
+            state.isFull = state.buffered > Self.most
+            return (nil, state.isFull)
         }
         reader?.resume(returning: event)
+        if isFull { room.wait() }
+    }
+
+    private func makeRoom(_ state: inout State) {
+        guard state.isFull else { return }
+        state.isFull = false
+        room.signal()
     }
 
     /// The first call counts. Events that already arrived can still be read after a normal end.
     func finish(_ result: Result<Void, any Error>) {
         let reader = state.withLock { state -> CheckedContinuation<Event?, any Error>? in
             if state.end == nil { state.end = result }
+            makeRoom(&state)
             defer { state.reader = nil }
             return state.reader
         }
@@ -137,10 +143,7 @@ private final class Receiver: Sendable {
                 }
                 let event = state.events.removeFirst()
                 if case .data(let data) = event { state.buffered -= data.count }
-                if state.isSuspended, state.buffered < Self.most / 4 {
-                    state.isSuspended = false
-                    task.resume()
-                }
+                if state.buffered < Self.most / 4 { makeRoom(&state) }
                 return .success(event)
             }
             if let answer { continuation.resume(with: answer) }

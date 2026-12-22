@@ -229,6 +229,8 @@ final class TestHTTPServer: @unchecked Sendable {
             rest = rest.dropFirst(piece)
             if options.bytesPerSecond != nil { usleep(20_000) }
         }
+        // macOS throws away what it has not handed over yet when a connection breaks. A real break leaves it time for that.
+        if drop > 0 { usleep(100_000) }
         return drop < 0 && options.sendsLength
     }
 

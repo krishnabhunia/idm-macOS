@@ -6,8 +6,8 @@ import FoundationNetworking
 /// One connection to a server, used for one request after another.
 ///
 /// It has a `URLSession` of its own, because requests in one session may share a single HTTP/2 connection.
-/// The body is handed over piece by piece. When the reader is slower than the network, the task is suspended,
-/// so data does not pile up in memory.
+/// The body is handed over piece by piece. When the reader is slower than the network, the delegate waits for it,
+/// so data does not pile up in memory. Suspending the task does not help: macOS goes on receiving.
 ///
 /// `@unchecked Sendable`: `state` is guarded by `lock`, everything else is constant.
 final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -17,7 +17,7 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         var reader: CheckedContinuation<Data?, any Error>?
         var buffer: [Data] = []
         var buffered = 0
-        var isSuspended = false
+        var isFull = false
         var end: Result<Void, any Error>?
         var hasSentLogin = false
     }
@@ -28,6 +28,8 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     private let credential: Credential?
     private let loginURL: URL
     private let lock = NSLock()
+    /// Signalled when a full buffer has room again, or the request has ended.
+    private let room = DispatchSemaphore(value: 0)
     private var state = State()
     private var session: URLSession!
 
@@ -38,6 +40,8 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         super.init()
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
+        // A queue of its own, because it may have to wait for the reader.
+        queue.underlyingQueue = DispatchQueue(label: "HTTPConnection")
         session = URLSession(configuration: HTTPSupport.configuration(proxy: request.proxy, proxyPassword: request.proxyPassword),
                              delegate: self, delegateQueue: queue)
     }
@@ -68,10 +72,7 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
                     if !state.buffer.isEmpty {
                         let data = state.buffer.removeFirst()
                         state.buffered -= data.count
-                        if state.isSuspended, state.buffered < Self.resumeBelow {
-                            state.isSuspended = false
-                            state.task?.resume()
-                        }
+                        if state.buffered < Self.resumeBelow { makeRoom() }
                         continuation.resume(returning: data)
                     } else if let end = state.end {
                         continuation.resume(with: end.map { nil })
@@ -101,9 +102,17 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     }
 
     /// Call with `lock` held.
+    private func makeRoom() {
+        guard state.isFull else { return }
+        state.isFull = false
+        room.signal()
+    }
+
+    /// Call with `lock` held.
     private func finish(_ result: Result<Void, any Error>) {
         guard state.end == nil else { return }
         state.end = result
+        makeRoom()
         state.head?.resume(with: result.flatMap { .failure(DownloadFailure.unexpectedReply("The server sent no answer.")) })
         state.head = nil
         state.reader?.resume(with: result.map { nil })
@@ -132,24 +141,20 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.withLock {
+        let isFull = lock.withLock {
             // Without `head == nil`, the body of a hidden 401 would end up in the file (Linux only).
-            guard dataTask === state.task, state.end == nil, state.head == nil else { return }
+            guard dataTask === state.task, state.end == nil, state.head == nil else { return false }
             if let reader = state.reader {
                 state.reader = nil
                 reader.resume(returning: data)
-                return
+                return false
             }
             state.buffer.append(data)
             state.buffered += data.count
-            #if canImport(Darwin)
-            // Not on Linux: Foundation there crashes when a task is suspended and soon resumed.
-            if !state.isSuspended, state.buffered > Self.pauseAbove {
-                state.isSuspended = true
-                dataTask.suspend()
-            }
-            #endif
+            state.isFull = state.buffered > Self.pauseAbove
+            return state.isFull
         }
+        if isFull { room.wait() }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
@@ -170,7 +175,12 @@ final class HTTPConnection: NSObject, URLSessionDataDelegate, @unchecked Sendabl
         switch space.authenticationMethod {
         case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest, NSURLAuthenticationMethodNTLM:
             guard !space.isProxy() else { return completionHandler(.performDefaultHandling, nil) }
-            if let credential, challenge.previousFailureCount == 0, HTTPSupport.isLoginServer(space.host, port: space.port, for: loginURL) {
+            if let credential, HTTPSupport.isLoginServer(space.host, port: space.port, for: loginURL) {
+                guard challenge.previousFailureCount == 0 else {
+                    // The default handling would send the refused login once more.
+                    lock.withLock { if task === state.task { finish(.failure(DownloadFailure.loginRefused(realm: space.realm))) } }
+                    return completionHandler(.cancelAuthenticationChallenge, nil)
+                }
                 completionHandler(.useCredential, URLCredential(user: credential.userName, password: credential.password, persistence: .forSession))
             } else {
                 // Lets the 401 through, which becomes `.loginRefused`.
