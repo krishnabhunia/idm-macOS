@@ -188,3 +188,25 @@ test("Firefox: a test download opens in a tab of its own, which is closed again"
   assert.deepEqual(await receiveHeaders(api, { url, originUrl: undefined, headers: { "content-type": "application/octet-stream", "content-length": "60" } }), { cancel: true });
   assert.deepEqual(api.calls.removedTabs, [1]);
 });
+
+test("Firefox: a download left to the browser stays there after redirects", async () => {
+  const api = start({ firefox: true, answer: accepts });
+  await settle();
+  const [first, second, last] = ["https://git.example/a.zip", "https://git.example/b.zip", "https://cdn.example/get?id=3"];
+  api.port.onMessage.fire({ type: "returnToBrowser", url: first });
+  await settle();
+  assert.equal(await receiveHeaders(api, { url: first, statusCode: 302, headers: { Location: "/b.zip" } }), undefined);
+  assert.equal(await receiveHeaders(api, { url: second, statusCode: 307, headers: { location: last } }), undefined);
+  assert.equal(await receiveHeaders(api, { url: last }), undefined);
+  assert.deepEqual(sent(api, "download"), []);
+  assert.deepEqual(await receiveHeaders(api, { url: last }), { cancel: true }, "but only once");
+});
+
+test("two clicks on a link offer the file once, and both copies follow the answer", async () => {
+  const api = start({ answer: async (message) => { await settle(20); return accepts(message); } });
+  await Promise.all([determine(api, { id: 5 }), determine(api, { id: 6 })]);
+  assert.equal(sent(api, "download").length, 1);
+  assert.deepEqual(api.calls.cancelled.toSorted(), [5, 6]);
+  await determine(api, { id: 7 });
+  assert.equal(sent(api, "download").length, 2, "a later click is a new question");
+});

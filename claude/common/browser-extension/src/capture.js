@@ -19,6 +19,9 @@ function within(ms, promise) {
 }
 
 export class Capture {
+  /** Offers still without an answer, by cookie store and address. */
+  #offers = new Map();
+
   constructor(api, state, app, { holdMs = HOLD_MS } = {}) {
     Object.assign(this, { api, state, app, holdMs });
   }
@@ -43,7 +46,10 @@ export class Capture {
       if (who === "onlyBrowser") showNote(this.api, tab, "onlyBrowser");
       if (who !== "app") return false;
     }
-    const answer = await this.handOver(file, storeId);
+    // A second click on the same link shares the answer to the first.
+    const key = `${storeId} ${file.url}`;
+    if (!this.#offers.has(key)) this.#offers.set(key, this.handOver(file, storeId).finally(() => this.#offers.delete(key)));
+    const answer = await this.#offers.get(key);
     if (answer.type === "accepted") return true;
     if (NOTES[answer.reason]) showNote(this.api, tab, NOTES[answer.reason]);
     return false;
@@ -124,6 +130,8 @@ export class Capture {
     const header = (name) => details.responseHeaders?.find((entry) => entry.name.toLowerCase() === name)?.value;
     const disposition = header("content-disposition");
     const mimeType = header("content-type");
+    const location = header("location");
+    if (location && details.statusCode >= 300 && details.statusCode < 400) return this.followRedirect(details.url, location).catch(() => undefined);
     if (details.statusCode !== 200 || !isDownload(disposition, mimeType)) return undefined;
     return this.takeOverReply(details, {
       url: details.url,
@@ -134,6 +142,12 @@ export class Capture {
       page: isWebAddress(details.originUrl) ? details.originUrl : undefined,
       method: details.method,
     }).catch(() => undefined);
+  }
+
+  /** Firefox reports the address after redirects, so a download that was left to the browser has to be marked there. */
+  async followRedirect(url, location) {
+    await this.state.ready;
+    if (this.state.take("browserOnly", url)) await this.state.mark("browserOnly", new URL(location, url).href);
   }
 
   async takeOverReply(details, file) {
