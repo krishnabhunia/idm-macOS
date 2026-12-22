@@ -195,7 +195,7 @@ public final class DownloadManager {
         public var calendar: Calendar
         public init(folder: URL, downloadsFolder: URL, transfer: any Transferring, media: any MediaFetching,
                     limiter: any SpeedLimiting, credentials: any CredentialStore, system: any SystemServices,
-                    now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current) {
+                    now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent) {
             self.folder = folder; self.downloadsFolder = downloadsFolder; self.transfer = transfer; self.media = media
             self.limiter = limiter; self.credentials = credentials; self.system = system; self.now = now; self.calendar = calendar
         }
@@ -219,6 +219,7 @@ public final class DownloadManager {
             switch item.state {
             case .waiting, .retrying: true
             case .notStarted: item.queueID != nil
+            case .paused: item.queueID.flatMap(queue).map { !$0.isRunning && $0.schedule.startsAt != nil } ?? false
             default: false
             }
         }
@@ -266,5 +267,12 @@ public final class DownloadManager {
         scheduleSave()
     }
 
-    private func settingsChanged(from old: AppSettings) { changed() }
+    private func settingsChanged(from old: AppSettings) {
+        if settings.whenAllFinish != old.whenAllFinish, let reports = countdown?.reports {
+            // What the finished queues asked for still counts.
+            let action = reports.compactMap { queue($0.queueID)?.whenDone }.reduce(settings.whenAllFinish) { $0.orStronger($1) }
+            if action == .nothing { countdown = nil } else { countdown?.action = action }
+        }
+        changed()
+    }
 }

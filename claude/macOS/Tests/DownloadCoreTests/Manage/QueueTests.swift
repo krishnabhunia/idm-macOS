@@ -92,12 +92,58 @@ import Testing
     @Test func savingAnOldCopyDoesNotStopAQueue() {
         let bench = Bench()
         let night = bench.manager.addQueue(named: "Night queue")
+        bench.add("a.zip", to: night)
         var copy = bench.manager.queue(night)!
         bench.manager.startQueue(night)
         copy.name = "Late queue"
         bench.manager.update(copy)
         #expect(bench.manager.queue(night)?.name == "Late queue")
         #expect(bench.manager.queue(night)?.isRunning == true)
+    }
+
+    @Test func startingAnEmptyQueueDoesNotLeaveItRunning() {
+        let bench = Bench()
+        let night = bench.manager.addQueue(named: "Night queue")
+        bench.manager.startQueue(night)
+        #expect(bench.manager.queue(night)?.isRunning == false)
+        #expect(bench.state(bench.add("a.zip", to: night)[0]) == .notStarted)
+    }
+
+    @Test func aRunningFileMovedToAStoppedQueueIsStillTriedAgain() async {
+        let bench = Bench()
+        let night = bench.manager.addQueue(named: "Night queue")
+        let id = bench.add("a.zip")[0]
+        await bench.untilRunning("a.zip")
+        bench.manager.move([id], toQueue: night)
+        await bench.fail("a.zip", .noConnection)
+        bench.pass(5)
+        #expect(bench.state(id)?.isActive == true)
+    }
+
+    @Test func retryingAFileThatIsNowInAnotherQueue() async throws {
+        let bench = Bench()
+        let night = bench.manager.addQueue(named: "Night queue")
+        let id = bench.add("a.zip", to: DownloadQueue.mainID)[0]
+        await bench.fail("a.zip", .notFound)
+        bench.manager.move([id], toQueue: night)
+        bench.manager.retryFailed(try #require(bench.reports.first))
+        #expect(bench.state(id)?.isActive == true)
+        #expect(bench.manager.queue(night)?.isRunning == false)
+    }
+
+    @Test func theCountOfWaitingFilesIncludesHalfFetchedOnes() async {
+        let bench = Bench()
+        let night = bench.manager.addQueue(named: "Night queue")
+        let ids = bench.add("a.zip") + bench.add("b.zip", to: night)
+        bench.manager.resume([ids[1]])
+        await bench.receive("a.zip", 80)
+        await bench.receive("b.zip", 80)
+        bench.manager.pause(Set(ids))
+        #expect(bench.manager.waitingCount == 0, "nothing will start them")
+        var queue = bench.manager.queue(night)!
+        queue.schedule.startsAt = .init(1, 0)
+        bench.manager.update(queue)
+        #expect(bench.manager.waitingCount == 1)
     }
 
     // MARK: When everything has finished
@@ -163,6 +209,100 @@ import Testing
         #expect(bench.manager.countdown != nil)
         bench.add("b.zip")
         #expect(bench.manager.countdown == nil)
+    }
+
+    @Test func theFinishActionCountsForOneTime() async {
+        let bench = Bench()
+        bench.manager.settings.whenAllFinish = .shutDown
+        bench.add("a.zip")
+        await bench.finish("a.zip")
+        bench.manager.performFinishActionNow()
+        #expect(bench.system.actions == ["shutDown"])
+        await bench.relaunch(at: "2026-12-03 09:00")
+        #expect(bench.manager.settings.whenAllFinish == .nothing)
+        bench.add("b.zip")
+        await bench.finish("b.zip")
+        #expect(bench.manager.countdown == nil)
+    }
+
+    @Test func leavingTheMacOnStopsTheCountdown() async {
+        let bench = Bench()
+        bench.manager.settings.whenAllFinish = .shutDown
+        bench.add("a.zip")
+        await bench.finish("a.zip")
+        bench.manager.settings.connections = 3
+        #expect(bench.manager.countdown?.action == .shutDown)
+        bench.manager.settings.whenAllFinish = .nothing
+        #expect(bench.manager.countdown == nil)
+    }
+
+    @Test func theActionOfAQueueOutlivesTheSetting() async {
+        let bench = Bench()
+        var main = bench.manager.queues[0]
+        main.whenDone = .sleep
+        bench.manager.update(main)
+        bench.manager.settings.whenAllFinish = .shutDown
+        bench.add("a.zip", to: main.id)
+        await bench.finish("a.zip")
+        #expect(bench.manager.countdown?.action == .shutDown)
+        bench.manager.settings.whenAllFinish = .nothing
+        #expect(bench.manager.countdown?.action == .sleep)
+    }
+
+    @Test func anOpenQuestionKeepsTheMacOn() async {
+        let bench = Bench(asks: true)
+        bench.manager.settings.whenAllFinish = .shutDown
+        bench.add("a.zip")
+        let pending = await bench.manager.propose(bench.url("b.zip"))
+        await bench.receive("b.zip", 500)
+        await bench.finish("a.zip")
+        #expect(bench.manager.countdown == nil)
+        #expect(bench.system.isAwake, "it is still being fetched")
+        bench.manager.discard(pending.id)
+        await bench.until("stopped", { bench.manager.runs.isEmpty })
+        #expect(!bench.system.isAwake)
+    }
+
+    @Test func aNewQuestionCancelsTheCountdown() async {
+        let bench = Bench(asks: true)
+        bench.manager.settings.whenAllFinish = .sleep
+        bench.add("a.zip")
+        await bench.finish("a.zip")
+        #expect(bench.manager.countdown != nil)
+        await bench.manager.propose(bench.url("b.zip"))
+        bench.pass(1)
+        #expect(bench.manager.countdown == nil)
+    }
+
+    @Test func aFileForAQueueThatKeepsTheMacAwakeCancelsTheCountdown() async {
+        let bench = Bench()
+        bench.manager.settings.whenAllFinish = .shutDown
+        let night = bench.manager.addQueue(named: "Night queue")
+        var queue = bench.manager.queue(night)!
+        queue.schedule.startsAt = .init(1, 0)
+        queue.keepsAwakeUntilRun = true
+        bench.manager.update(queue)
+        bench.add("a.zip")
+        await bench.finish("a.zip")
+        bench.add("n.zip", to: night)
+        bench.pass(1)
+        #expect(bench.manager.countdown == nil)
+    }
+
+    @Test func aQueueThatHasJustRunDoesNotCancelItsCountdown() async {
+        let bench = Bench()
+        let night = bench.manager.addQueue(named: "Night queue")
+        var queue = bench.manager.queue(night)!
+        queue.schedule.startsAt = .init(1, 0)
+        queue.keepsAwakeUntilRun = true
+        queue.retries = 0
+        queue.whenDone = .sleep
+        bench.manager.update(queue)
+        bench.add("n.zip", to: night)
+        bench.go(to: "2026-12-03 01:00")
+        await bench.fail("n.zip", .noConnection)
+        bench.pass(1)
+        #expect(bench.manager.countdown?.secondsLeft == 59)
     }
 
     @Test func pausingTheLastDownloadIsNotFinishing() async {

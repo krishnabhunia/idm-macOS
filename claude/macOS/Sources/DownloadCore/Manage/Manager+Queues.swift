@@ -21,6 +21,14 @@ extension DownloadManager {
         new.isRunning = old.isRunning
         // A start time that has already passed today counts from the next time on.
         new.lastHandledWindow = queue.schedule == old.schedule ? old.lastHandledWindow : now
+        if new.isMain, new.schedule != old.schedule {
+            // With a start time, files wait for it. Without one, the main queue always runs.
+            if new.schedule.startsAt == nil {
+                new.isRunning = old.isRunning || old.schedule.startsAt != nil
+            } else if !keepsRunning(new), !hasWork(new.id) {
+                new.isRunning = false
+            }
+        }
         changeQueue(queue.id) { $0 = new }
         changed()
     }
@@ -56,6 +64,11 @@ extension DownloadManager {
             change(item.id) { $0.state = .waiting }
         }
         changed()
+        // With nothing to do it would never end, and files added later would not wait for its start time.
+        if let queue = queue(id), !keepsRunning(queue), !hasWork(id) {
+            changeQueue(id) { $0.isRunning = false }
+            queueRuns[id] = nil
+        }
     }
 
     public func stopQueue(_ id: UUID) {
@@ -79,6 +92,9 @@ extension DownloadManager {
                 if item.state == .notStarted || item.state == .paused { change(item.id) { $0.state = .waiting } }
             } else if item.isInTurn {
                 halt(item.id, as: stoppedState)
+            } else if target != nil, item.state.isActive {
+                // Goes on, also after a failure, although its new queue does not run.
+                startsNow.insert(item.id)
             }
         }
         changed()
@@ -95,6 +111,7 @@ extension DownloadManager {
         let failed = Set(report.failed.map(\.id))
         for item in items where failed.contains(item.id) && !item.state.isFinished && !item.state.isActive {
             forgetTries(item.id)
+            if let id = item.queueID, id != report.queueID, queue(id)?.isRunning != true { startsNow.insert(item.id) }
             change(item.id) { $0.state = .waiting }
         }
         // Runs the queue for these files only: the others are not in turn.
@@ -114,20 +131,28 @@ extension DownloadManager {
             run.rows.removeAll { $0.id == row.id }
             run.rows.append(row)
             queueRuns[queue.id] = run
-            if !items(inQueue: queue.id).contains(where: { $0.state.isActive || $0.isInTurn }) { finish(queue, run) }
+            if !hasWork(queue.id) { finish(queue, run) }
         }
         startFinishAction()
     }
 
     private func finish(_ queue: DownloadQueue, _ run: QueueRun) {
         queueRuns[queue.id] = nil
-        // The main queue keeps running, so files added later start by themselves.
-        if !queue.isMain { changeQueue(queue.id) { $0.isRunning = false } }
+        if !keepsRunning(queue) { changeQueue(queue.id) { $0.isRunning = false } }
         let report = QueueReport(queueID: queue.id, queueName: queue.name, rows: run.rows)
         heldReports.append(report)
         heldAction = heldAction.orStronger(queue.whenDone)
         emit(.queueFinished(report))
     }
+
+    /// Without a start time the main queue always runs, so files added later start by themselves. With one, only until its stop time.
+    private func keepsRunning(_ queue: DownloadQueue) -> Bool {
+        guard queue.isMain, queue.schedule.startsAt != nil else { return queue.isMain }
+        return queue.schedule.stopsAt != nil && queue.schedule.latestWindow(at: now, calendar: dependencies.calendar)?.contains(now) == true
+    }
+
+    /// Something in it runs or is in turn.
+    func hasWork(_ id: UUID) -> Bool { items.contains { $0.queueID == id && ($0.state.isActive || $0.isInTurn) } }
 
     private func stoppedState(_ item: DownloadItem) -> DownloadState { item.receivedBytes > 0 ? .paused : .notStarted }
 }

@@ -46,7 +46,8 @@ extension DownloadManager {
                   window.start > queue.lastHandledWindow ?? .distantPast else { continue }
             changeQueue(queue.id) { $0.lastHandledWindow = window.start }
             scheduleSave()
-            guard !queue.isRunning else { continue }
+            // After "Pause" a queue may still count as running, with nothing to do.
+            guard !queue.isRunning || !hasWork(queue.id) else { continue }
             let hasFiles = items(inQueue: queue.id).contains(where: \.waitsForQueue)
             if window.contains(now) {
                 // Without files there is nothing to run. Only the main queue also runs for files that come later.
@@ -60,7 +61,7 @@ extension DownloadManager {
     // MARK: Sleep
 
     func updateKeepsAwake() {
-        let isDownloading = items.contains { $0.state.isActive || $0.isInTurn }
+        let isDownloading = items.contains { $0.state.isActive || $0.isInTurn } || pending.contains { runs[$0.id] != nil }
         let awake = !isShuttingDown && ((settings.keepsMacAwake && isDownloading) || queues.contains(where: waitsForRun))
         guard awake != keepsAwake else { return }
         keepsAwake = awake
@@ -78,6 +79,8 @@ extension DownloadManager {
     public func performFinishActionNow() {
         guard let action = countdown?.action else { return }
         countdown = nil
+        // Asked for these downloads, not for those of another day.
+        settings.whenAllFinish = .nothing
         // When macOS refuses, the Mac simply stays on.
         switch action {
         case .nothing: break
@@ -89,10 +92,11 @@ extension DownloadManager {
 
     public func cancelFinishAction() { countdown = nil }
 
-    /// Something still runs or waits, or the Mac must stay on for a scheduled queue that has not run yet.
+    /// Something still runs or waits, also for an answer, or the Mac must stay on for a scheduled queue that has not run yet.
     var isBusy: Bool {
-        items.contains { $0.state.isActive || $0.isInTurn } ||
-            queues.contains { queue in waitsForRun(queue) && !heldReports.contains { $0.queueID == queue.id } }
+        let hasRun = Set((heldReports + (countdown?.reports ?? [])).map(\.queueID))
+        return !pending.isEmpty || items.contains { $0.state.isActive || $0.isInTurn } ||
+            queues.contains { waitsForRun($0) && !hasRun.contains($0.id) }
     }
 
     /// Called when a download has ended by itself, so pausing or removing the last one never puts the Mac to sleep.
@@ -111,6 +115,7 @@ extension DownloadManager {
     /// Counts ticks, not the clock: after a sleep in between, the user still gets the seconds that were left.
     private func countDown() {
         guard let secondsLeft = countdown?.secondsLeft else { return }
+        guard !isBusy else { return countdown = nil }
         if secondsLeft > 1 { countdown?.secondsLeft = secondsLeft - 1 } else { performFinishActionNow() }
     }
 }

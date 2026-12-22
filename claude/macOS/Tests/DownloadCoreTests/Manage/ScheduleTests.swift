@@ -234,6 +234,83 @@ import Testing
         #expect(bench.state(files[1])?.isActive == true)
     }
 
+    @Test func aQueueLeftRunningByAPauseStillRunsTheNextNight() async {
+        let bench = Bench()
+        let queue = night(bench, stops: false)
+        let file = bench.add("a.zip", to: queue)[0]
+        bench.go(to: "2026-12-03 01:00")
+        await bench.untilRunning("a.zip")
+        bench.manager.pauseAll()
+        await bench.until("stopped", { bench.manager.runs.isEmpty })
+        bench.go(to: "2026-12-04 01:00")
+        #expect(bench.state(file)?.isActive == true)
+    }
+
+    // MARK: The main queue
+
+    private func scheduleMain(_ bench: Bench, _ schedule: QueueSchedule) {
+        var main = bench.manager.queues[0]
+        main.schedule = schedule
+        bench.manager.update(main)
+    }
+
+    @Test(arguments: [ClockTime(6, 0), nil]) func theMainQueueWaitsForItsStartTime(_ stop: ClockTime?) async {
+        let bench = Bench()
+        scheduleMain(bench, .init(startsAt: .init(1, 0), stopsAt: stop))
+        let file = bench.add("a.zip", to: DownloadQueue.mainID)[0]
+        bench.pass(1)
+        #expect(bench.state(file) == .notStarted)
+        bench.go(to: "2026-12-03 01:00")
+        await bench.finish("a.zip")
+        #expect(bench.state(file) == .finished)
+        bench.go(to: "2026-12-03 12:00")
+        #expect(bench.state(bench.add("b.zip", to: DownloadQueue.mainID)[0]) == .notStarted)
+    }
+
+    @Test func aFileThatRunsWhenTheMainQueueGetsAScheduleMayFinish() async {
+        let bench = Bench()
+        bench.add("a.zip", to: DownloadQueue.mainID)
+        await bench.untilRunning("a.zip")
+        scheduleMain(bench, .init(startsAt: .init(1, 0), stopsAt: .init(6, 0)))
+        #expect(bench.manager.queues[0].isRunning)
+        await bench.finish("a.zip")
+        #expect(!bench.manager.queues[0].isRunning)
+    }
+
+    @Test func aNightWithoutFilesDoesNotOpenTheMainQueueForever() {
+        let bench = Bench()
+        scheduleMain(bench, .init(startsAt: .init(1, 0)))
+        bench.go(to: "2026-12-03 01:00")
+        bench.go(to: "2026-12-03 12:00")
+        #expect(bench.state(bench.add("a.zip", to: DownloadQueue.mainID)[0]) == .notStarted)
+    }
+
+    @Test func theMainQueueStaysOpenDuringItsHours() async {
+        let bench = Bench(now: "2026-12-02 02:00")
+        scheduleMain(bench, .init(startsAt: .init(1, 0), stopsAt: .init(6, 0)))
+        bench.add("a.zip", to: DownloadQueue.mainID)
+        await bench.finish("a.zip")
+        #expect(bench.manager.queues[0].isRunning)
+    }
+
+    @Test func withoutAStartTimeTheMainQueueRunsAgain() {
+        let bench = Bench()
+        scheduleMain(bench, .init(startsAt: .init(1, 0)))
+        #expect(!bench.manager.queues[0].isRunning)
+        scheduleMain(bench, .init())
+        #expect(bench.manager.queues[0].isRunning)
+        bench.manager.stopQueue(DownloadQueue.mainID)
+        scheduleMain(bench, .init(stopsAt: .init(6, 0)))
+        #expect(!bench.manager.queues[0].isRunning, "stopped by hand")
+    }
+
+    @Test func theClockFollowsTheTimeZoneOfTheMac() {
+        let bench = Bench()
+        let dependencies = DownloadManager.Dependencies(folder: bench.folder, downloadsFolder: bench.folder, transfer: bench.transfer,
+                                                        media: bench.media, limiter: bench.limiter, credentials: bench.credentials, system: bench.system)
+        #expect(dependencies.calendar == .autoupdatingCurrent)
+    }
+
     // MARK: Awake
 
     @Test func theMacStaysAwakeWhileDownloading() async {
