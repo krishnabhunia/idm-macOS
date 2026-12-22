@@ -53,6 +53,8 @@ struct DASHManifest: Sendable {
                 let next = index + 1 < elements.count ? Self.seconds(elements[index + 1]["start"]) : total
                 duration = next.map { $0 - start }
             }
+            // `start` grows with every period, and the numbers of the pieces are made from both.
+            guard start < 1e8, duration ?? 0 >= 0 else { throw .unsupported }
             periods.append(Period(start: start, duration: duration,
                                   representations: try Self.representations(in: element, base: try Self.base(element, base))))
             start += duration ?? 0

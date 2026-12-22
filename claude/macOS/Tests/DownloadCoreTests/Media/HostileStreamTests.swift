@@ -94,6 +94,15 @@ import FoundationNetworking
         #expect(media.problem == .unsupported)
     }
 
+    @Test(arguments: [#"media="$Time$.m4s"><SegmentTimeline><S t="0" d="1"/></SegmentTimeline></SegmentTemplate>"#,
+                      #"media="$Number$.m4s" duration="1"/>"#, #"media="$Number$.m4s"/>"#])
+    func aLastPeriodThatEndsBeforeItStartsIsRefused(template: String) async throws {
+        let video = #"<AdaptationSet mimeType="video/mp4"><SegmentTemplate timescale="4294967295" \#(template)<Representation id="v"/></AdaptationSet>"#
+        let long = String(repeating: "<Period duration=\"PT99999999S\">\(video)</Period>", count: 30)
+        let media = try await inspect("<MPD mediaPresentationDuration=\"PT10S\">\(long)<Period>\(video)</Period></MPD>", site())
+        #expect(media.problem == .unsupported)
+    }
+
     @Test func aSillyFileSizeIsIgnored() async throws {
         for size in ["9223372036854775807", "-5"] {
             let site = site()
