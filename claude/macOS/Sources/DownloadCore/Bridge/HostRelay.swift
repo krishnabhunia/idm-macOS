@@ -23,6 +23,8 @@ public final class HostRelay {
     private var app: Int32?
     /// Sent again after every new connection, so the app always knows which browser this is.
     private var hello: (header: Header, json: Data)?
+    /// Messages the app got but has not answered.
+    private var unanswered: [Header] = []
 
     public init(input: Int32, output: Int32, socketURL: URL, secondsToOpen: Double = 5, openApp: @escaping () -> Void) {
         self.input = input
@@ -64,7 +66,10 @@ public final class HostRelay {
             if app == nil ? connect() : sendToApp(json) { return }
         } else {
             if app == nil && !connect() && header.needsApp { openAppAndConnect() }
-            if app != nil && sendToApp(json) { return }
+            if app != nil && sendToApp(json) {
+                unanswered.append(header)
+                return
+            }
         }
         decline(header)
     }
@@ -86,7 +91,7 @@ public final class HostRelay {
     private func sendToApp(_ json: Data) -> Bool {
         guard let app, let frame = try? NativeMessageCodec.frame(json, limit: NativeMessageCodec.limitFromBrowser),
               UnixSocket.send(frame, to: app) else {
-            disconnect()
+            lostApp()
             return false
         }
         return true
@@ -98,21 +103,24 @@ public final class HostRelay {
         fromApp.append(data)
         do {
             // Whole messages only: half a message would leave the browser unable to read what follows.
-            while let json = try fromApp.next() { write(json) }
+            while let json = try fromApp.next() {
+                struct Answer: Decodable { let id: String }
+                if let answer = try? JSONDecoder().decode(Answer.self, from: json) { unanswered.removeAll { $0.id == answer.id } }
+                write(json)
+            }
         } catch {
             lostApp()
         }
     }
 
     private func lostApp() {
-        disconnect()
-        // A second answer to `hello` tells the extension that the app is gone.
-        if let hello { decline(hello.header) }
-    }
-
-    private func disconnect() {
         if let app { close(app) }
         app = nil
+        // A second answer to `hello` tells the extension that the app is gone. It comes first, so the extension knows why
+        // the others are declined.
+        if let hello { decline(hello.header) }
+        unanswered.forEach(decline)
+        unanswered = []
     }
 
     private func decline(_ header: Header) {

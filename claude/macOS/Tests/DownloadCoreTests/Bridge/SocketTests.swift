@@ -202,6 +202,27 @@ private let download = #"{"type":"download","id":"d","url":"https://example.org/
         #expect(name == "Chrome")
     }
 
+    /// Otherwise the extension would wait for ever, or hold a download until its time is over.
+    @Test func declinesWhatTheAppLeftUnanswered() async throws {
+        let server = try BridgeServer(socketURL: temporarySocket())
+        var browser = startRelay(socket: server.socketURL)
+        var events = server.events.makeAsyncIterator()
+        try browser.send(hello)
+        guard case .message(.hello, let client)? = await events.next() else { Issue.record("no hello"); return }
+        try browser.send(#"{"type":"ping","id":"p"}"#)
+        _ = await events.next()
+        server.send(.pong(id: "p", appVersion: "9"), to: client)
+        #expect(try browser.receive() == .pong(id: "p", appVersion: "9"))
+        try browser.send(#"{"type":"media","id":"m","url":"https://example.org/a.m3u8","title":"A"}"#)
+        _ = await events.next()
+        try browser.send(download)
+        _ = await events.next()
+        server.stop()
+        for id in ["h", "m", "d"] { #expect(try browser.receive() == .declined(id: id, reason: .appNotOpen)) }
+        try browser.send(#"{"type":"ping","id":"q"}"#)
+        #expect(try browser.receive() == .declined(id: "q", reason: .appNotOpen), "nothing is declined twice")
+    }
+
     /// The real program, when this build has it next to the tests. A made-up home folder keeps it away from the real app.
     @Test func theBuiltHelperRelays() async throws {
         let folder = Bundle.allBundles.map(\.bundleURL).first { $0.pathExtension == "xctest" }?.deletingLastPathComponent()
