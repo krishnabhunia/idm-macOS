@@ -15,6 +15,11 @@ final class AppModel {
     var sidebar: SidebarItem = .all
     var selection: Set<UUID> = []
     var searchText = ""
+    /// The settings tab shown last. "Settings" opens it again.
+    @ObservationIgnored var settingsTab = SettingsTab.general
+
+    /// Download whose status window should open on its "Speed limit" tab. That window reads it once, then clears it.
+    var statusTabRequest: UUID?
 
     init(manager: DownloadManager, browsers: BrowserConnections) {
         self.manager = manager
@@ -32,14 +37,14 @@ final class AppModel {
         if manager.bytesLostByPausing(ids) > 0 { open(.confirmPause(ids)) } else { manager.pause(ids) }
     }
 
-    func pauseAll() { pause(Set(manager.items.filter { $0.state.isActive || $0.state == .waiting }.map(\.id))) }
+    func pauseAll() { pauseFiles(Set(manager.items.map(\.id))) }
 
     func askToRemove(_ ids: Set<UUID>) { if !ids.isEmpty { open(.confirmRemove(ids)) } }
 
     /// "64% ubuntu.iso", "About 39% lecture.mp4", or the name alone when the size is unknown.
     func statusTitle(_ id: UUID) -> String {
         guard let item = manager.item(id) else { return "Download" }
-        guard let fraction = item.fraction else { return item.fileName }
+        guard let fraction = item.fraction(live: manager.progress[id]) else { return item.fileName }
         let percent = "\(Int(fraction * 100))%"
         return (item.sizeIsEstimate ? "About \(percent)" : percent) + " " + item.fileName
     }
