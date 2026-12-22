@@ -88,7 +88,7 @@ It does not remove the macOS warning on other Macs.
 | You want to | Do this |
 |---|---|
 | Download one file | **Add URL** (Command-N), paste a link in the list (Command-V), or drag a link into the main window |
-| Download from the browser | Click the link as usual. Files of the types in **Settings > Categories** come to the app |
+| Download from the browser | Click the link as usual. Files of the types in **Settings > Categories** come to the app when they are 1 MB or larger. You can change this size in **Settings > Browsers** |
 | Take a file the rules leave out | Right-click the link, **Download with Mac Internet Files Download Manager** |
 | Take many links of a page | Select them and choose **Download selected links**, or right-click the page and choose **Download all links on this page…** |
 | Take numbered files, such as `photo01` to `photo99` | **Batch > Numbered URLs…** |
@@ -162,7 +162,7 @@ Everything stays on this Mac. The app sends nothing to its makers.
 |---|---|
 | Finished files | The category folders in your Downloads folder, or the folder you chose |
 | The list, queues and settings | `~/Library/Application Support/Mac Internet Files Download Manager/state.json` |
-| Unfinished downloads | `Parts` in the same folder |
+| Unfinished downloads | `Parts` in the same folder. If your Mac's disk was full and you chose a folder on another disk: the hidden folder `.Mac Internet Files Download Manager` in that folder |
 | The browser extension | `BrowserExtension` in the same folder |
 | Passwords | Your login keychain, under the name of the app |
 | Window places and which browsers are connected | `~/Library/Preferences/io.github.krishnabhunia.mac-internet-files-download-manager.plist` |
@@ -181,9 +181,10 @@ Everything stays on this Mac. The app sends nothing to its makers.
 | 1 | In **Settings > General**, switch off **Open the app when I log in** |
 | 2 | Remove saved logins in **Settings > Site logins**, or later in Keychain Access: search for the name of the app |
 | 3 | Remove the extension in each browser |
-| 4 | Quit the app and drag it from **Applications** to the Trash |
-| 5 | In Finder, choose **Go > Go to Folder…** and delete the things below |
-| 6 | If you made a signing identity, delete "Mac Internet Files Download Manager Local" and its key in Keychain Access |
+| 4 | Remove unfinished downloads from the list. This also deletes their data on other disks |
+| 5 | Quit the app and drag it from **Applications** to the Trash |
+| 6 | In Finder, choose **Go > Go to Folder…** and delete the things below |
+| 7 | If you made a signing identity, delete "Mac Internet Files Download Manager Local" and its key in Keychain Access |
 
 | Delete | Used by |
 |---|---|

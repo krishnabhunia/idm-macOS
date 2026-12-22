@@ -87,8 +87,8 @@ Browsers keep the extension out of private windows, so nothing there goes to the
 | Uses, but never saves | Cookies |
 | Keeps in its list until you remove the download | The file's own address and its name. A video is named after the title of its page |
 
-Some sites give a file only to a browser that says which page it comes from. In a private window such a file stays in the
-browser, and such a video is not offered.
+Some sites give a file only to a browser that says which page it comes from. After a normal click in a
+private window such a file stays in the browser. Such a video is not offered, and a right-click on such a link may not work.
 
 ## When something does not work
 
@@ -98,6 +98,7 @@ browser, and such a video is not offered.
 | "The app was moved" | Choose **Repair connections** |
 | "Mac Internet Files Download Manager isn’t open" | Open the app. The browser saves the file itself in the meantime |
 | "Only the browser can download this file" | Nothing is wrong. The file comes from a form or was made by the page, so only the browser has it |
+| The browser saves a small file itself | Nothing is wrong. Lower the smallest size in **Settings > Browsers**, or right-click the link |
 | "Allowed on all sites" has no tick | Click the extension's toolbar button and choose **Allow on all sites** |
 
 ## Why not Safari?
