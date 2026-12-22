@@ -219,7 +219,9 @@ private final class MainWindow: NSWindow {
     var onKey: ((NSEvent) -> Bool)?
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, firstResponder is NSTableView, onKey?(event) == true { return }
+        // The sidebar is a table too, and keeps its own keys.
+        if event.type == .keyDown, let table = firstResponder as? NSTableView, table.effectiveStyle != .sourceList,
+           onKey?(event) == true { return }
         super.sendEvent(event)
     }
 }
