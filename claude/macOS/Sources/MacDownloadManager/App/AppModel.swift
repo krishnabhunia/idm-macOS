@@ -1,0 +1,87 @@
+import DownloadCore
+import Observation
+import SwiftUI
+
+/// What every view can reach: the download manager, the windows, and the state of the browser connections.
+@MainActor
+@Observable
+final class AppModel {
+    let manager: DownloadManager
+    /// Opens and closes windows. Set by the app at launch; snapshot tests leave it empty.
+    @ObservationIgnored var windows: (any WindowOpening)?
+    let browsers: BrowserConnections
+
+    // Main window
+    var sidebar: SidebarItem = .all
+    var selection: Set<UUID> = []
+    var searchText = ""
+
+    init(manager: DownloadManager, browsers: BrowserConnections) {
+        self.manager = manager
+        self.browsers = browsers
+        manager.onEvent = { [weak self] in self?.handle($0) }
+    }
+
+    func open(_ prompt: Prompt) { windows?.open(prompt) }
+    func close(_ prompt: Prompt) { windows?.close(prompt) }
+
+    // MARK: Actions that may need a question first
+
+    /// Pauses, but asks first when servers cannot resume.
+    func pause(_ ids: Set<UUID>) {
+        if manager.bytesLostByPausing(ids) > 0 { open(.confirmPause(ids)) } else { manager.pause(ids) }
+    }
+
+    func pauseAll() { pause(Set(manager.items.filter { $0.state.isActive || $0.state == .waiting }.map(\.id))) }
+
+    func askToRemove(_ ids: Set<UUID>) { if !ids.isEmpty { open(.confirmRemove(ids)) } }
+
+    /// "64% ubuntu.iso", "About 39% lecture.mp4", or the name alone when the size is unknown.
+    func statusTitle(_ id: UUID) -> String {
+        guard let item = manager.item(id) else { return "Download" }
+        guard let fraction = item.fraction else { return item.fileName }
+        let percent = "\(Int(fraction * 100))%"
+        return (item.sizeIsEstimate ? "About \(percent)" : percent) + " " + item.fileName
+    }
+
+    // MARK: Events
+
+    private func handle(_ event: ManagerEvent) {
+        let settings = manager.settings
+        switch event {
+        case .askAbout(let pending):
+            open(pending.duplicateOf == nil ? .fileInfo(pending: pending.id) : .duplicate(pending: pending.id))
+        case .started(let id):
+            if settings.showsStatusWindow { open(.status(id)) }
+        case .finished(let id):
+            close(.status(id))
+            guard let item = manager.item(id) else { return }
+            if settings.showsFinishedWindow && item.completion.showWindow { open(.finished(id)) }
+            if settings.notifiesWhenFinished && item.completion.notify { Notifier.shared.finished(item) }
+            if settings.playsSound || item.completion.playSound { Notifier.shared.playSound() }
+        case .failed(let id):
+            if settings.notifiesWhenFailed, let item = manager.item(id) { Notifier.shared.failed(item) }
+            open(.failed(id))
+        case .urlExpired(let id):
+            if settings.notifiesWhenFailed, let item = manager.item(id) { Notifier.shared.urlExpired(item) }
+            open(.urlExpired(id))
+        case .loginNeeded(let id): open(.login(id))
+        case .cannotResume(let id, let newSize): open(.cannotResume(id, newSize: newSize))
+        case .queueFinished(let report): if !report.failed.isEmpty { open(.queueReport(report)) }
+        case .links(let list): open(.linkList(.browser(list)))
+        case .openFile(let url): NSWorkspace.shared.open(url)
+        case .mediaFound: break
+        }
+    }
+}
+
+@MainActor
+protocol WindowOpening: AnyObject {
+    func open(_ prompt: Prompt)
+    func close(_ prompt: Prompt)
+    func showMainWindow()
+}
+
+enum SidebarItem: Hashable {
+    case all, category(UUID), unfinished, finished, queues, queue(UUID)
+}
