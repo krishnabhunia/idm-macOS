@@ -24,6 +24,7 @@ import Foundation
 //   testDownload     url
 //
 // `parts` are all playlists that belong to the same stream: the extension does not report them again.
+// For private windows the extension leaves out `page` and shortens `referrer` to the file's own site: the app saves both.
 //
 // `hello` is answered with `settings`; `download`, `links` and `downloadMedia` with `accepted` or `declined`; `media` with
 // `mediaFound` or `declined`; `ping` with `pong`. Cookies belong to the host of `url` only and must not go anywhere else.

@@ -190,6 +190,23 @@ test("media the app went away on is not sent again, and the next one is", async 
   assert.equal(api.calls.badges[1], "1");
 });
 
+test("the app does not learn the page of media and links from a private window", async () => {
+  const api = start({ answer: (message) => (message.type === "media" ? found() : { type: "accepted" }) });
+  Object.assign(api.tab, { incognito: true });
+  await settle();
+  play(api, "https://v.example/master.m3u8");
+  play(api, "https://files.example.org/own.m3u8", { initiator: undefined, documentUrl: "https://files.example.org/list" });
+  await settle();
+  assert.deepEqual(sent(api, "media").map(({ page, referrer }) => [page, referrer]), [[undefined, undefined], [undefined, "https://files.example.org/"]]);
+  // The app only uses the cookies when it is told that the links are on the page's own site.
+  for (const hosts of [["files.example.org", "files.example.org"], ["a.example", "a.example"], ["files.example.org", "a.example"]]) {
+    api.pageAnswer = () => hosts.map((host, number) => ({ url: `https://${host}/${number}` }));
+    api.contextMenus.onClicked.fire({ menuItemId: "page", frameId: 0 }, api.tab);
+    await settle();
+  }
+  assert.deepEqual(sent(api, "links").map((list) => list.page), ["https://files.example.org/", undefined, undefined]);
+});
+
 test("only a script that came with the page says that a new page started", async () => {
   const code = await readFile(new URL("../src/content.js", import.meta.url), "utf8");
   const messages = (readyState) => {

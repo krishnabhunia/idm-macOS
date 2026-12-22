@@ -2,7 +2,7 @@
 
 import { cookieHeader, storeOfTab } from "./cookies.js";
 import { askPage, showNote } from "./page.js";
-import { isExcluded, mediaAddress, mediaKind, referrerFor } from "./rules.js";
+import { isExcluded, mediaAddress, mediaKind, ownSite, referrerFor } from "./rules.js";
 
 const APP_NAME = "Mac Internet Files Download Manager";
 
@@ -52,7 +52,7 @@ export class Media {
     const wasOpen = this.app.isOpen;
     const answer = await this.app.request({
       type: "media", url: entry.url, title: tab.title || new URL(entry.url).hostname, mimeType: entry.mimeType,
-      page: tab.url, referrer: entry.referrer,
+      page: tab.incognito ? undefined : tab.url, referrer: tab.incognito ? ownSite(entry.referrer, entry.url) : entry.referrer,
       userAgent: navigator.userAgent, cookies: await cookieHeader(this.api, entry.url, await storeOfTab(this.api, tab)),
     });
     const list = this.state.tab(tabId);

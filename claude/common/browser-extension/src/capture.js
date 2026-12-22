@@ -2,7 +2,7 @@
 
 import { cookieHeader, storeOfTab } from "./cookies.js";
 import { showNote } from "./page.js";
-import { isDownload, isWebAddress, nameInDisposition, plainType, referrerFor, whoFetches } from "./rules.js";
+import { isDownload, isWebAddress, nameInDisposition, ownSite, plainType, referrerFor, whoFetches } from "./rules.js";
 
 /** Chrome waits 15 seconds at most. Opening the app and its answer together take up to 13. */
 const HOLD_MS = 13_500;
@@ -30,7 +30,8 @@ export class Capture {
 
   /** Offers a file to the app and resolves with its answer. */
   async handOver(file, storeId) {
-    const { method, ...download } = file;
+    const { method, isPrivate, ...download } = file;
+    if (isPrivate) Object.assign(download, { page: undefined, referrer: ownSite(file.referrer, file.url) });
     return this.app.request({
       type: "download", askedByUser: false, ...download,
       userAgent: navigator.userAgent, cookies: await cookieHeader(this.api, file.url, storeId),
@@ -63,7 +64,7 @@ export class Capture {
 
   /** "Download with Mac Internet Files Download Manager" in the right-click menu. */
   async downloadLink(url, tab) {
-    const file = { url, page: tab?.url, referrer: referrerFor(tab?.url, url), askedByUser: true };
+    const file = { url, page: tab?.url, referrer: referrerFor(tab?.url, url), askedByUser: true, isPrivate: tab?.incognito };
     const answer = await within(this.holdMs, this.handOver(file, await storeOfTab(this.api, tab)));
     if (answer?.type === "accepted") return;
     await this.leaveToBrowser(url);
@@ -104,6 +105,7 @@ export class Capture {
       referrer: item.referrer || undefined,
       page: isFromTab ? tab.url : item.referrer || undefined,
       method: finalURL in this.state.posted ? "POST" : "GET",
+      isPrivate: item.incognito,
     };
     const storeId = tab ? await storeOfTab(this.api, tab) : item.incognito ? "1" : undefined;
     if (!(await this.offer(file, tab, storeId))) return;
@@ -141,6 +143,7 @@ export class Capture {
       referrer: referrerFor(details.originUrl, details.url),
       page: isWebAddress(details.originUrl) ? details.originUrl : undefined,
       method: details.method,
+      isPrivate: details.incognito,
     }).catch(() => undefined);
   }
 

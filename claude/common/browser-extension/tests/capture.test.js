@@ -210,3 +210,25 @@ test("two clicks on a link offer the file once, and both copies follow the answe
   await determine(api, { id: 7 });
   assert.equal(sent(api, "download").length, 2, "a later click is a new question");
 });
+
+test("the app does not learn the page of a download from a private window", async () => {
+  const chrome = start({ answer: accepts });
+  chrome.tab.incognito = true;
+  await determine(chrome, { incognito: true });
+  await determine(chrome, { incognito: true, url: "https://cdn.example/a.zip" });
+  chrome.contextMenus.onClicked.fire({ menuItemId: "download", linkUrl: "https://files.example.org/b.zip" }, chrome.tab);
+  await settle();
+  const firefox = start({ firefox: true, answer: accepts });
+  await receiveHeaders(firefox, { incognito: true, tabId: -1 });
+  const site = "https://files.example.org/";
+  assert.deepEqual([...sent(chrome, "download"), ...sent(firefox, "download")].map(({ page, referrer }) => [page, referrer]),
+    [[undefined, site], [undefined, undefined], [undefined, site], [undefined, site]]);
+  assert.ok(!JSON.stringify([chrome.calls.sent, firefox.calls.sent]).includes("/list"));
+});
+
+test("a private download still follows the sites that are left out", async () => {
+  const api = start({ answer: accepts });
+  Object.assign(api.tab, { incognito: true, url: "https://bank.example.com/" });
+  await determine(api, { incognito: true, url: "https://cdn.example/a.zip", referrer: "https://bank.example.com/" });
+  assert.deepEqual(sent(api, "download"), []);
+});

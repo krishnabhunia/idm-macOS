@@ -85,6 +85,15 @@ export function mediaAddress(url) {
   return rest ? `${address}?${rest}` : address;
 }
 
+/**
+ * The only thing about a page in a private window that the app learns: its site, and that only when `url` is on the same one.
+ * The app saves page and referrer with a download, and the address of the file tells the site anyway.
+ */
+export function ownSite(page, url) {
+  const site = parse(page)?.origin;
+  return isWebAddress(page) && site === parse(url)?.origin ? site + "/" : undefined;
+}
+
 /** What browsers send by default: the whole address on the same site, only the site for others, nothing from https to http. */
 export function referrerFor(page, url) {
   if (!isWebAddress(page)) return undefined;

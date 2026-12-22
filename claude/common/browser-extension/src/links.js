@@ -2,6 +2,7 @@
 
 import { cookieHeader, storeOfTab } from "./cookies.js";
 import { askPage, showNote } from "./page.js";
+import { ownSite } from "./rules.js";
 
 const WEB = ["http://*/*", "https://*/*"];
 
@@ -36,7 +37,8 @@ export class Links {
     // The app uses the cookies for every link of the list, so they are only sent when all links are on one site.
     const hosts = new Set(links.map(({ url }) => new URL(url).host));
     const cookies = hosts.size === 1 ? await cookieHeader(this.api, links[0].url, await storeOfTab(this.api, tab)) : undefined;
-    const answer = await this.app.request({ type: "links", links, selected, page: tab.url, userAgent: navigator.userAgent, cookies });
+    const page = !tab.incognito ? tab.url : hosts.size === 1 ? ownSite(tab.url, links[0].url) : undefined;
+    const answer = await this.app.request({ type: "links", links, selected, page, userAgent: navigator.userAgent, cookies });
     if (answer.reason === "appNotOpen") showNote(this.api, tab, "notOpen");
   }
 }

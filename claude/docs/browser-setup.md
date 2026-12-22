@@ -28,7 +28,7 @@ Good to know:
 
 - Keep the folder where it is. The browser reads it at every start, and the app updates it for you.
 - After an update of the app, restart the browser to get the new extension.
-- For private windows, open **Details** of the extension and turn on **Allow in Incognito** (Edge: **Allow in InPrivate**, Brave: **Allow in Private**).
+- For private windows, open **Details** of the extension and turn on **Allow in Incognito** (Edge: **Allow in InPrivate**, Brave: **Allow in Private**). See [Private windows](#private-windows).
 
 ## Firefox
 
@@ -65,16 +65,30 @@ For a new version, first raise `version` in `manifests/firefox.json`: Mozilla ta
 | 3 | Allow it on all sites when Firefox asks |
 | 4 | Back in the app, choose **Send a test download** |
 
-For private windows, tick **Allow extension to run in private windows** when Firefox asks.
+For private windows, tick **Allow extension to run in private windows** when Firefox asks. See
+[Private windows](#private-windows).
 
 ## What the extension may do
 
 | It asks for | Because |
 |---|---|
 | All sites | Downloads and videos can be on any site |
-| Cookies | Files behind a login need them. They are read only for the file you download, sent only to the app on this Mac, and never stored |
+| Cookies | Files behind a login need them. They are read only for a file or video the app looks at, sent only to the app on this Mac, and never stored |
 | Downloads | To stop the browser's own copy after the app has taken the file |
 | Native apps | To talk to the app |
+
+## Private windows
+
+Browsers keep the extension out of private windows, so nothing there goes to the app until you allow it. If you do:
+
+| The app | |
+|---|---|
+| Does not get | The address of the page |
+| Uses, but never saves | Cookies |
+| Keeps in its list until you remove the download | The file's own address and its name. A video is named after the title of its page |
+
+Some sites give a file only to a browser that says which page it comes from. In a private window such a file stays in the
+browser, and such a video is not offered.
 
 ## When something does not work
 
