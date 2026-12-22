@@ -51,7 +51,24 @@ struct LoginView: View {
             }
             .textFieldStyle(.roundedBorder)
         }
+        // The same link was clicked in the browser, which sent its cookies: the login is no longer needed.
+        .onChange(of: isAnswered) { _, isAnswered in
+            if isAnswered, case .pending(let id) = target { showFileInfo(id) }
+        }
         .onDisappear { if case .pending(let id) = target, !isDecided { manager.discard(id) } }
+    }
+
+    private var isAnswered: Bool {
+        guard case .pending(let id) = target, let pending = manager.pending.first(where: { $0.id == id }) else { return false }
+        return !pending.isChecking && pending.problem == nil
+    }
+
+    private func showFileInfo(_ id: UUID) {
+        guard !isDecided else { return }
+        isDecided = true
+        // First close: both windows belong to the same pending download, so they share one window key.
+        closePrompt()
+        model.open(.fileInfo(pending: id))
     }
 
     private func sentence(_ file: File) -> String {
@@ -82,11 +99,8 @@ struct LoginView: View {
                 if case .loginRefused = pending.problem {
                     wasRefused = true
                     password = ""
-                } else if !isDecided {
-                    isDecided = true
-                    // First close: both windows belong to the same pending download, so they share one window key.
-                    closePrompt()
-                    model.open(.fileInfo(pending: id))
+                } else {
+                    showFileInfo(id)
                 }
             }
         }
