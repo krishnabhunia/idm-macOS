@@ -51,6 +51,14 @@ extension Prompt {
         }
     }
 
+    /// The title bar has the colour of the tabs, so that both are one area.
+    var hasTabs: Bool {
+        switch self {
+        case .status, .scheduler, .settings: true
+        default: false
+        }
+    }
+
     /// Title-bar text. Alerts show their title inside the window instead.
     @MainActor func title(_ model: AppModel) -> String {
         switch self {

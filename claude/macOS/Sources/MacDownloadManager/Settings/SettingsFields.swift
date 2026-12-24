@@ -79,36 +79,33 @@ struct HostListBox: View {
     }
 }
 
-/// The row of tabs under a title bar.
+/// The row of tabs under a title bar. The selected one joins the page below it.
 struct PaneTabs<Tab: Hashable>: View {
     struct Item {
         let tab: Tab
         let title: String
-        var symbol: String?
     }
     let items: [Item]
     @Binding var selection: Tab
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 1) {
             ForEach(items, id: \.tab) { item in
                 let isSelected = item.tab == selection
                 Button { selection = item.tab } label: {
-                    VStack(spacing: 3) {
-                        if let symbol = item.symbol {
-                            Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(Theme.accent).frame(height: 20)
-                        }
-                        Text(item.title).fontWeight(isSelected ? .semibold : .regular)
-                    }
-                    .padding(.vertical, 6).padding(.horizontal, 10)
-                    .frame(minWidth: item.symbol == nil ? 0 : 76)
-                    .background(isSelected ? Theme.selection : Color.clear, in: .rect(cornerRadius: 7))
-                    .contentShape(.rect)
+                    Text(item.title).fontWeight(isSelected ? .semibold : .regular)
+                        .padding(.vertical, 7).padding(.horizontal, 10)
+                        .background(isSelected ? Color(nsColor: .windowBackgroundColor) : .clear,
+                                    in: UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6))
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, 10)
+        .background(Theme.titleBar)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tabs")
     }

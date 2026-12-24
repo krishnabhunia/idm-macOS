@@ -8,22 +8,26 @@ struct CategorySettings: View {
 
     var body: some View {
         let selected = model.manager.category(selection)
-        Table(model.manager.categories, selection: $selection) {
-            TableColumn("Category") { category in
+        let rows = model.manager.categories.map { SelectableRow(value: $0, isSelected: $0.id == selection) }
+        Table(rows, selection: $selection) {
+            TableColumn("Category") { row in
                 Label {
-                    Text(category.name).lineLimit(1)
+                    Text(row.value.name).lineLimit(1)
                 } icon: {
-                    Image(systemName: category.symbol.systemImage).foregroundStyle(Theme.accent)
+                    Image(systemName: row.value.symbol.systemImage).coloured(Theme.accent, unless: row.isSelected).frame(width: 18)
                 }
             }
-            .width(min: 90, ideal: 118)
-            TableColumn("File types") { category in
-                let types = category.fileTypes.joined(separator: " ")
+            .width(112)
+            TableColumn("File types") { row in
+                let types = row.value.fileTypes.joined(separator: " ")
                 Text(types).lineLimit(1).help(types)
             }
-            TableColumn("Folder") { category in
-                Text(Format.path(category.folder)).lineLimit(1).truncationMode(.middle).help(Format.path(category.folder))
+            .width(min: 140, ideal: 190)
+            TableColumn("Folder") { row in
+                let folder = Format.path(row.value.folder)
+                Text(folder).lineLimit(1).truncationMode(.middle).help(folder)
             }
+            .width(min: 130, ideal: 165)
         }
         .tableStyle(.bordered)
         .frame(height: 200)

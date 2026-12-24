@@ -51,7 +51,7 @@ private struct ConnectionsPicker: View {
         Picker("Connections", selection: $selection) {
             ForEach(Set([1, 2, 4, 6, 8, selection]).sorted(), id: \.self) { Text("\($0)").tag($0) }
         }
-        .labelsHidden()
+        .wideMenu()
     }
 }
 

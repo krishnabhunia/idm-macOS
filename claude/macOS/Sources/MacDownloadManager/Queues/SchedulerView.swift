@@ -4,8 +4,10 @@ import SwiftUI
 struct SchedulerView: View {
     @Environment(AppModel.self) private var model
     @State private var picked: UUID?
-    @State private var tab = QueueTab.schedule
+    @State private var tab: QueueTab
     @State private var toDelete: QueueToDelete?
+
+    init(tab: QueueTab = .schedule) { self.tab = tab }
 
     /// Starts with the queue that is selected in the main window.
     private var queueID: UUID {
@@ -17,11 +19,10 @@ struct SchedulerView: View {
     var body: some View {
         let queue = model.manager[queue: queueID]
         HStack(spacing: 0) {
-            queueList.frame(width: 200)
+            queueList.frame(width: 200).background(Color.primary.opacity(0.03))
             Divider()
             VStack(spacing: 0) {
                 header(queue)
-                Divider()
                 Group {
                     switch tab {
                     case .schedule: QueueScheduleTab(queueID: queue.id)
@@ -34,6 +35,7 @@ struct SchedulerView: View {
             }
         }
         .frame(minWidth: 700, idealWidth: 700, minHeight: 510, idealHeight: 510)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: model.manager.queues.map(\.id)) { old, new in
             if let added = new.first(where: { !old.contains($0) }) { picked = added }
         }
@@ -115,10 +117,12 @@ struct SchedulerView: View {
                         .buttonStyle(.borderedProminent).tint(Theme.accentFill)
                 }
             }
+            .padding(.horizontal, 16)
             PaneTabs(items: [.init(tab: .schedule, title: "Schedule"), .init(tab: .files, title: "Files in the queue")],
                      selection: $tab)
         }
-        .padding(.top, 12).padding(.bottom, 8).padding(.horizontal, 16)
+        .padding(.top, 12)
+        .background(Theme.titleBar)
     }
 
     private func headline(_ queue: DownloadQueue) -> String {
@@ -127,7 +131,7 @@ struct SchedulerView: View {
     }
 }
 
-private enum QueueTab: Hashable { case schedule, files }
+enum QueueTab: Hashable { case schedule, files }
 
 /// What was asked, so the question does not change while its window closes.
 private struct QueueToDelete: Identifiable {

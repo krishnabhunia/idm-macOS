@@ -13,7 +13,8 @@ struct BrowserSettings: View {
             let states = BrowserKind.allCases.map { BrowserState(browser: $0, status: model.browsers.status(of: $0)) }
             RowTable(columns: [("Browser", 156), ("Status", 197), ("Action", 0)], rows: states) { state, column in
                 switch column {
-                case 0: Text(state.browser.rawValue)
+                // As high as a button, for a row without one.
+                case 0: Text(state.browser.rawValue).frame(minHeight: 24)
                 case 1: Text(title(state)).fontWeight(.semibold).foregroundStyle(tint(state.status))
                 default: action(state)
                 }

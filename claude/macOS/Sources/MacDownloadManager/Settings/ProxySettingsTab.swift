@@ -31,11 +31,12 @@ struct ProxySettingsTab: View {
                     Picker("", selection: $manager.settings.proxy.kind) {
                         ForEach(ProxySettings.Kind.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                    .labelsHidden()
+                    .wideMenu()
                 }
                 .frame(width: 145)
                 LabeledField("Server") {
-                    TextField("", text: $manager.settings.proxy.server, prompt: Text(verbatim: "proxy.example.org"))
+                    TextField("", text: $manager.settings.proxy.server,
+                              prompt: Text(verbatim: "proxy.example.org").foregroundStyle(isCustom ? .secondary : .tertiary))
                         .textFieldStyle(.roundedBorder)
                 }
                 LabeledField("Port") {

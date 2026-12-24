@@ -7,15 +7,14 @@ struct StatusView: View {
     @Environment(AppModel.self) private var model
     @State private var tab = Tab.status
 
-    enum Tab: String, CaseIterable, Identifiable {
+    enum Tab: String, CaseIterable {
         case status = "Download status", speed = "Speed limit", finished = "When finished"
-        var id: String { rawValue }
     }
 
     var body: some View {
         WhileExists(model.manager.item(id)) { item in
             VStack(alignment: .leading, spacing: 0) {
-                tabs
+                PaneTabs(items: Tab.allCases.map { .init(tab: $0, title: $0.rawValue) }, selection: $tab)
                 VStack(alignment: .leading, spacing: 13) {
                     switch tab {
                     case .status: DownloadStatusTab(item: item)
@@ -26,6 +25,7 @@ struct StatusView: View {
                 .padding(EdgeInsets(top: 14, leading: 16, bottom: 16, trailing: 16))
             }
             .frame(minWidth: 440, idealWidth: 515, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor))
             .monospacedDigit()
         }
         .onChange(of: model.statusTabRequest, initial: true) {
@@ -33,28 +33,6 @@ struct StatusView: View {
             guard model.statusTabRequest == id else { return }
             tab = .speed
             model.statusTabRequest = nil
-        }
-    }
-
-    private var tabs: some View {
-        HStack(spacing: 1) {
-            ForEach(Tab.allCases) { tab in
-                let isSelected = tab == self.tab
-                Button { self.tab = tab } label: {
-                    Text(tab.rawValue).fontWeight(isSelected ? .semibold : .regular)
-                        .padding(.vertical, 7).padding(.horizontal, 10)
-                        .background(isSelected ? Color(nsColor: .windowBackgroundColor) : .clear,
-                                    in: UnevenRoundedRectangle(topLeadingRadius: 6, topTrailingRadius: 6))
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 10)
-        .background(Color.primary.opacity(0.07))
-        .accessibilityRepresentation {
-            Picker("Page", selection: $tab) { ForEach(Tab.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
         }
     }
 }
@@ -105,7 +83,8 @@ private struct DownloadStatusTab: View {
             actions
         }
         if showsDetails {
-            ConnectionDetails(connections: manager.progress[item.id]?.connections ?? [])
+            // A stream comes in pieces, which are counted above.
+            if stream == nil { ConnectionDetails(connections: manager.progress[item.id]?.connections ?? []) }
             Hint("Closing this window does not stop the download.")
         }
     }
@@ -246,7 +225,7 @@ private struct DownloadSpeedTab: View {
             Picker("Unit", selection: Binding(get: { unit }, set: { change(to: $0) })) {
                 ForEach(Unit.allCases) { Text($0.name).tag($0) }
             }
-            .frame(width: 90)
+            .wideMenu().frame(width: 90)
         }
         .labelsHidden()
         .padding(.leading, 24)
@@ -263,7 +242,7 @@ private struct DownloadSpeedTab: View {
                 Picker("Connections", selection: Binding(get: { connections }, set: { manager.setConnections($0, for: item.id) })) {
                     ForEach(Set([1, 2, 4, 6, 8, connections]).sorted(), id: \.self) { Text("\($0)").tag($0) }
                 }
-                .labelsHidden().frame(width: 70)
+                .wideMenu().frame(width: 70)
                 Text("connections for this file")
             }
         }

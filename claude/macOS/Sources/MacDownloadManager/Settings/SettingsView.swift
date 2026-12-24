@@ -15,10 +15,7 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneTabs(items: SettingsTab.allCases.map { .init(tab: $0, title: $0.rawValue, symbol: $0.symbol) }, selection: $tab)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-            Divider()
+            PaneTabs(items: SettingsTab.allCases.map { .init(tab: $0, title: $0.rawValue) }, selection: $tab)
             VStack(alignment: .leading, spacing: 13) {
                 switch tab {
                 case .general: GeneralSettings()
@@ -35,21 +32,11 @@ struct SettingsView: View {
         .toggleStyle(.checkbox)
         .frame(width: 552)
         .fixedSize(horizontal: false, vertical: true)
+        // Until the window has followed the height of another tab.
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Color(nsColor: .windowBackgroundColor))
         .onChange(of: tab, initial: true) { setPromptTitle(tab.rawValue) }
         .onChange(of: initialTab) { tab = initialTab }
-    }
-}
-
-private extension SettingsTab {
-    var symbol: String {
-        switch self {
-        case .general: "gearshape"
-        case .browsers: "globe"
-        case .categories: "folder"
-        case .connection: "arrow.down.circle"
-        case .proxy: "network"
-        case .siteLogins: "key"
-        }
     }
 }
 

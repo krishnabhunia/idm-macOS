@@ -66,6 +66,11 @@ final class WindowManager: NSObject, WindowOpening, NSWindowDelegate {
         let content = content(for: entry)
         window.contentViewController = content
         prompt.style.apply(to: window)
+        if prompt.hasTabs {
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.backgroundColor = NSColor(Theme.titleBar)
+        }
         window.isReleasedWhenClosed = false
         window.isRestorable = false
         window.tabbingMode = .disallowed
@@ -190,12 +195,10 @@ private extension PromptStyle {
     }
 
     @MainActor func apply(to window: NSWindow) {
-        if self != .window {
-            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-            window.standardWindowButton(.zoomButton)?.isHidden = true
-        }
         if self == .alert {
-            window.standardWindowButton(.closeButton)?.isHidden = true
+            for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                window.standardWindowButton(button)?.isHidden = true
+            }
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = true
