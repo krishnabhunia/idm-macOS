@@ -23,7 +23,7 @@ struct DownloadTable: View {
         }
         .alternatingRowBackgrounds()
         .contextMenu(forSelectionType: UUID.self) { ids in
-            DownloadMenu(ids: ids)
+            DownloadMenu(ids: ids, model: model)
         } primaryAction: { ids in
             model.openDownloads(ids)
         }
@@ -45,13 +45,13 @@ struct DownloadTable: View {
         TableColumn("Size", value: \.size) { Text($0.sizeText).monospacedDigit() }
             .width(min: 60, ideal: 100)
             .customizationID("size")
-        TableColumn("Status", value: \.statusOrder) { StatusCell(row: $0) }
+        TableColumn("Status", value: \.statusOrder) { StatusCell(row: $0, model: model) }
             .width(min: 90, ideal: 156)
             .customizationID("status")
-        TableColumn("Time left", value: \.secondsLeft) { TimeLeftCell(id: $0.id) }
+        TableColumn("Time left", value: \.secondsLeft) { TimeLeftCell(id: $0.id, model: model) }
             .width(min: 60, ideal: 104)
             .customizationID("timeLeft")
-        TableColumn("Transfer rate", value: \.bytesPerSecond) { RateCell(id: $0.id) }
+        TableColumn("Transfer rate", value: \.bytesPerSecond) { RateCell(id: $0.id, model: model) }
             .width(min: 60, ideal: 104)
             .customizationID("rate")
         TableColumn("Last try", value: \.lastTry) { Text($0.lastTryText).monospacedDigit() }
@@ -67,6 +67,7 @@ struct DownloadTable: View {
         let isSortedByLiveNumbers = sortOrder.contains { live.contains($0.keyPath) }
         let rows = files.map { item in
             var row = DownloadRow(item, queue: item.queueID.flatMap { manager.queue($0) }, category: manager.category(item.categoryID))
+            row.isSelected = model.selection.contains(item.id)
             if isSortedByLiveNumbers {
                 row.secondsLeft = manager.secondsLeft(item.id) ?? .infinity
                 row.bytesPerSecond = manager.progress[item.id]?.bytesPerSecond ?? 0
@@ -125,15 +126,16 @@ private enum SavedColumns {
 }
 
 // MARK: Cells
+// They get what they need as values. macOS can update the cell of a table without the environment of its window, and
+// reading `AppModel` from there would then end the app. The same goes for the right-click menu.
 
 private struct FileNameCell: View {
     let row: DownloadRow
-    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: row.symbol).frame(width: 18)
-                .coloured(Theme.accent, unless: model.selection.contains(row.id))
+                .coloured(Theme.accent, unless: row.isSelected)
                 .accessibilityHidden(true)
             Text(row.fileName).truncationMode(.middle)
         }
@@ -143,14 +145,14 @@ private struct FileNameCell: View {
 
 private struct StatusCell: View {
     let row: DownloadRow
-    @Environment(AppModel.self) private var model
+    let model: AppModel
 
     var body: some View {
         switch row.status {
         case .plain(let text): Text(text)
         case .problem(let text):
             Text(text).fontWeight(.semibold).help(text)
-                .coloured(Theme.error, unless: model.selection.contains(row.id))
+                .coloured(Theme.error, unless: row.isSelected)
         case .downloading: progress
         }
     }
@@ -170,13 +172,13 @@ private struct StatusCell: View {
 
 private struct TimeLeftCell: View {
     let id: UUID
-    @Environment(AppModel.self) private var model
+    let model: AppModel
     var body: some View { Text(Format.time(model.manager.secondsLeft(id))).monospacedDigit() }
 }
 
 private struct RateCell: View {
     let id: UUID
-    @Environment(AppModel.self) private var model
+    let model: AppModel
 
     var body: some View {
         if let progress = model.manager.progress[id] { Text(Format.speed(progress.bytesPerSecond)).monospacedDigit() }
@@ -216,7 +218,7 @@ private struct NothingHereView: View {
 /// Board B1 for one file. For several files, only what makes sense for all of them.
 private struct DownloadMenu: View {
     let ids: Set<UUID>
-    @Environment(AppModel.self) private var model
+    let model: AppModel
 
     var body: some View {
         let items = model.items(ids)

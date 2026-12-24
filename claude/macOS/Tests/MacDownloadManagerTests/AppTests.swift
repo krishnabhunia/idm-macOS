@@ -1,6 +1,6 @@
 import AppKit
 import CoreServices
-import DownloadCore
+@testable import DownloadCore
 import Observation
 import Testing
 @testable import MacDownloadManager
@@ -155,6 +155,34 @@ private final class WindowRecorder: WindowOpening {
         windows.close(prompt)
         #expect(!windows.isShowing(prompt))
         #expect(!window.isVisible)
+    }
+
+    /// Cells are updated when rows are selected, hidden, changed or removed, and when the window closes.
+    @Test func theListSurvivesChanges() async throws {
+        _ = NSApplication.shared
+        let model = Samples.model(withFilesForWindows: false)
+        let controller = MainWindowController(model: model)
+        let window = try #require(controller.window)
+        window.setFrameAutosaveName("")
+        window.orderFrontRegardless()
+        let changes: [() -> Void] = [
+            {},
+            { model.selection = [Samples.dataset] },
+            { model.selection = [Samples.sensors] },
+            { model.manager.progress[Samples.ubuntu] = nil },
+            { model.manager.items.removeAll { $0.id == Samples.sensors } },
+            { model.sidebar = .finished },
+            { model.sidebar = .all },
+        ]
+        for change in changes {
+            change()
+            try await Task.sleep(for: .milliseconds(100))
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+        }
+        #expect(window.isVisible)
+        controller.close()
+        try await Task.sleep(for: .milliseconds(100))
     }
 
     /// Views that size their own window ended the app on a screen without half points.

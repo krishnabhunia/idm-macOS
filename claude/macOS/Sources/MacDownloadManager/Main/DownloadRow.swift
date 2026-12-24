@@ -20,6 +20,7 @@ struct DownloadRow: Identifiable, Equatable, Sendable {
     let statusOrder: Double
     let lastTry: Date
     let lastTryText: String
+    var isSelected = false
     /// Only filled in while the list is sorted by them.
     var secondsLeft = Double.infinity
     var bytesPerSecond = 0.0
