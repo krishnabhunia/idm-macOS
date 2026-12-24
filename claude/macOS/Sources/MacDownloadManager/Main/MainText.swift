@@ -45,7 +45,7 @@ enum MainText {
 
     /// "Next: Night queue at 01:00", with the day when it is not within 24 hours.
     static func nextRun(_ queueName: String, at date: Date, now: Date, calendar: Calendar) -> String {
-        let time = clock(date, calendar)
+        let time = Format.clock(date, calendar)
         if date.timeIntervalSince(now) < 86400 { return "Next: \(queueName) at \(time)" }
         return "Next: \(queueName) on \(weekday(date, calendar)) at \(time)"
     }
@@ -53,15 +53,11 @@ enum MainText {
     /// "Wait until 01:00 tonight"
     static func wait(until date: Date?, now: Date, calendar: Calendar) -> String {
         guard let date else { return "Skip this run" }
-        let time = clock(date, calendar)
+        let time = Format.clock(date, calendar)
         if date.timeIntervalSince(now) >= 86400 { return "Wait until \(time) on \(weekday(date, calendar))" }
         let hour = calendar.component(.hour, from: date)
         if hour >= 18 || hour < 6 { return "Wait until \(time) tonight" }
         return "Wait until \(time) " + (calendar.isDate(date, inSameDayAs: now) ? "today" : "tomorrow")
-    }
-
-    private static func clock(_ date: Date, _ calendar: Calendar) -> String {
-        ClockTime(calendar.component(.hour, from: date), calendar.component(.minute, from: date)).text
     }
 
     private static func weekday(_ date: Date, _ calendar: Calendar) -> String {

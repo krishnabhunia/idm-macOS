@@ -101,12 +101,16 @@ struct FlatProgressBar: View {
     /// Nil shows an empty track.
     let fraction: Double?
     var height: CGFloat = 14
+    var fill = Theme.accentFill
+    /// In a selected row of a table, which can be as green as the bar.
+    var isSelected = false
 
     var body: some View {
         GeometryReader { space in
             ZStack(alignment: .leading) {
-                Theme.track
-                Theme.accent.frame(width: space.size.width * min(1, max(0, fraction ?? 0)))
+                if isSelected { Rectangle().opacity(0.3) } else { Theme.track }
+                Rectangle().coloured(fill, unless: isSelected)
+                    .frame(width: space.size.width * min(1, max(0, fraction ?? 0)))
             }
         }
         .frame(height: height)
@@ -117,12 +121,21 @@ struct FlatProgressBar: View {
     }
 }
 
+/// A row of a table that also knows whether it is selected, so that the table draws it again when that changes.
+struct SelectableRow<Value: Identifiable>: Identifiable {
+    let value: Value
+    let isSelected: Bool
+    var id: Value.ID { value.id }
+}
+
 extension View {
     /// A selected row can be dark green or grey. What has no colour of its own takes the colour that macOS gives to the row's text.
     /// (`backgroundProminence` stayed `.standard` in a selected row on macOS 27.)
     @ViewBuilder func coloured(_ color: Color, unless isSelected: Bool) -> some View {
         if isSelected { self } else { foregroundStyle(color) }
     }
+    /// A menu that fills its place. On its own, a menu is only as wide as its text.
+    func wideMenu() -> some View { labelsHidden().buttonSizing(.flexible) }
     /// The filled button of a window. Return presses it.
     func mainAction() -> some View { buttonStyle(.borderedProminent).tint(Theme.accentFill).keyboardShortcut(.defaultAction) }
     /// A button that throws something away. Never the default.

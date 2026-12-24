@@ -56,12 +56,15 @@ enum DialogText {
         var detail: [String] = []
         switch pending.canResume {
         case true?: detail.append("Can be paused and resumed.")
+        // The amber box says the rest.
+        case false?: detail.append((pending.url.host() ?? "") + (pending.fetchedBytes > 0 ? "." : ""))
         case nil where !pending.isChecking: detail.append("The server doesn’t say if it can be paused and resumed.")
         default: break
         }
         if pending.fetchedBytes > 0 { detail.append("Already fetched \(Format.size(pending.fetchedBytes)) while you decide.") }
-        let title = pending.totalBytes == nil ? "Size unknown" : Format.size(pending.totalBytes, isEstimate: pending.sizeIsEstimate)
-        return (title, detail.joined(separator: " "))
+        let size = pending.totalBytes == nil ? "Size unknown" : Format.size(pending.totalBytes, isEstimate: pending.sizeIsEstimate)
+        guard pending.canResume == false else { return (size, detail.joined(separator: " ")) }
+        return ("\(pending.fileName), \(pending.totalBytes == nil ? "size unknown" : size)", detail.joined(separator: " "))
     }
 
     /// The folder of a file that is replaced says nothing about where the rest of its category should go.
@@ -79,7 +82,7 @@ enum DialogText {
         let question = "What should happen with the new one?"
         guard item.state.isFinished else { return "\(item.fileName) is already in your list and isn’t finished. \(question)" }
         guard let date = item.dateFinished else { return "\(item.fileName) was downloaded before. \(question)" }
-        let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits))
+        let time = Format.clock(date, calendar)
         let day = if calendar.isDate(date, inSameDayAs: now) {
             "today"
         } else if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
@@ -116,14 +119,19 @@ enum DialogText {
     }
 
     static func connection(_ connection: ConnectionProgress) -> (downloaded: String, info: String) {
-        let received = Format.size(connection.received)
+        let received = wholeMegabytes(connection.received)
         let info = switch connection.phase {
         case .connecting: "Connecting"
         case .receiving: "Receiving data"
         case .waiting: "Waiting"
         case .done: "Finished"
         }
-        return (connection.length.map { "\(received) of \(Format.size($0))" } ?? received, info)
+        return (connection.length.map { "\(received) of \(wholeMegabytes($0))" } ?? received, info)
+    }
+
+    /// "399 MB". With decimals that come and go, the text would jump while it counts.
+    private static func wholeMegabytes(_ bytes: Int64) -> String {
+        Format.size((1_000_000..<1_000_000_000).contains(bytes) ? bytes / 1_000_000 * 1_000_000 : bytes)
     }
 
     // MARK: Results and problems

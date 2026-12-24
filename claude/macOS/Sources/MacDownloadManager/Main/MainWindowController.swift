@@ -15,7 +15,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         self.model = model
         startQueue = QueueMenu(.start, model: model)
         stopQueue = QueueMenu(.stop, model: model)
-        let window = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 700),
+        let window = MainWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 720),
                                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
         super.init(window: window)
 
@@ -38,7 +38,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         window.toolbar = toolbar
         addSearchField(to: window)
 
-        window.setContentSize(NSSize(width: 1180, height: 640))
+        window.setContentSize(NSSize(width: 1360, height: 640))
         window.center()
         window.setFrameUsingName("MainWindow")
         window.setFrameAutosaveName("MainWindow")
@@ -105,15 +105,37 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        Array(ToolbarButton.groups.map { $0.map(\.id) }.joined(separator: [NSToolbarItem.Identifier.space]))
+        ToolbarButton.groups.enumerated().flatMap { index, group in
+            (index == 0 ? [] : [Self.divider(index)]) + group.map(\.id)
+        }
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        ToolbarButton.allCases.map(\.id) + [.space, .flexibleSpace]
+        ToolbarButton.allCases.map(\.id) + (1..<ToolbarButton.groups.count).map(Self.divider) + [.space, .flexibleSpace]
+    }
+
+    private static let dividerPrefix = "divider"
+    private static func divider(_ number: Int) -> NSToolbarItem.Identifier { .init("\(dividerPrefix)\(number)") }
+
+    /// The thin line between two groups of buttons.
+    private func dividerItem(_ identifier: NSToolbarItem.Identifier) -> NSToolbarItem {
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        line.widthAnchor.constraint(equalToConstant: 1).isActive = true
+        line.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.view = line
+        item.isBordered = false
+        item.paletteLabel = "Divider"
+        // For the » menu of a narrow window.
+        item.menuFormRepresentation = .separator()
+        return item
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        if itemIdentifier.rawValue.hasPrefix(Self.dividerPrefix) { return dividerItem(itemIdentifier) }
         guard let kind = ToolbarButton(rawValue: itemIdentifier.rawValue) else { return nil }
         let item: NSToolbarItem
         if let menu = menu(for: kind) {
@@ -178,17 +200,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     /// Coloured while enabled, and an ordinary grey icon otherwise. The colour is chosen when the icon is drawn,
-    /// so it follows light and dark mode.
+    /// so it follows light and dark mode. Both are drawn here, or the toolbar would show them in different sizes.
     private static func icon(_ symbol: String, color: NSColor?) -> NSImage? {
         let shape = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 19, weight: .regular))
-        guard let shape, let color else { return shape }
-        return NSImage(size: shape.size, flipped: false) { @Sendable area in
+        guard let shape else { return nil }
+        let image = NSImage(size: shape.size, flipped: false) { @Sendable area in
             shape.draw(in: area)
-            color.set()
-            area.fill(using: .sourceAtop)
+            if let color {
+                color.set()
+                area.fill(using: .sourceAtop)
+            }
             return true
         }
+        image.isTemplate = color == nil
+        return image
     }
 
     @objc private func addURL() { model.open(.addURL) }

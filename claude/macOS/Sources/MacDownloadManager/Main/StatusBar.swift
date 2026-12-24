@@ -8,19 +8,39 @@ struct StatusBar: View {
     private var manager: DownloadManager { model.manager }
 
     var body: some View {
-        HStack(spacing: 24) {
-            Text("\(Format.speed(manager.totalBytesPerSecond)) total").fontWeight(.semibold)
-            Text(manager.items.isEmpty ? "No downloads yet"
-                 : MainText.counts(active: manager.activeCount, waiting: manager.waitingCount, failed: manager.failedCount))
-            speedLimitMenu
-            whenAllFinishMenu
-            Spacer(minLength: 0)
-            queueNews
+        // On two lines when the window is too narrow for one.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 24) {
+                numbers
+                menus
+                Spacer(minLength: 0)
+                queueNews
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 24) {
+                    numbers
+                    Spacer(minLength: 0)
+                    queueNews
+                }
+                HStack(spacing: 24) { menus }
+            }
         }
+        .frame(maxWidth: .infinity)
         .monospacedDigit()
         .lineLimit(1)
         .padding(.horizontal, 14).padding(.vertical, 7)
         .background(.bar)
+    }
+
+    @ViewBuilder private var numbers: some View {
+        Text("\(Format.speed(manager.totalBytesPerSecond)) total").fontWeight(.semibold)
+        Text(manager.items.isEmpty ? "No downloads yet"
+             : MainText.counts(active: manager.activeCount, waiting: manager.waitingCount, failed: manager.failedCount))
+    }
+
+    @ViewBuilder private var menus: some View {
+        speedLimitMenu
+        whenAllFinishMenu
     }
 
     private var speedLimitMenu: some View {

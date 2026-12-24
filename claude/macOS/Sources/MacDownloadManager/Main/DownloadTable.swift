@@ -21,7 +21,7 @@ struct DownloadTable: View {
             }
             .onInsert(of: canReorder ? [.downloadInList] : []) { index, _ in move(to: index, in: rows) }
         }
-        .alternatingRowBackgrounds()
+        .alternatingRowBackgrounds(rows.isEmpty ? .disabled : .enabled)
         .contextMenu(forSelectionType: UUID.self) { ids in
             DownloadMenu(ids: ids, model: model)
         } primaryAction: { ids in
@@ -33,6 +33,7 @@ struct DownloadTable: View {
         .onChange(of: model.sidebar) { if case .queue = model.sidebar { sortOrder = [] } }
     }
 
+    /// The smallest widths leave room for the longest usual text. The file name gives way first.
     @TableColumnBuilder<DownloadRow, KeyPathComparator<DownloadRow>>
     private var tableColumns: some TableColumnContent<DownloadRow, KeyPathComparator<DownloadRow>> {
         TableColumn("File name", value: \.fileName) { FileNameCell(row: $0) }
@@ -43,19 +44,19 @@ struct DownloadTable: View {
             .width(min: 50, ideal: 84)
             .customizationID("queue")
         TableColumn("Size", value: \.size) { Text($0.sizeText).monospacedDigit() }
-            .width(min: 60, ideal: 100)
+            .width(min: 84, ideal: 100)
             .customizationID("size")
         TableColumn("Status", value: \.statusOrder) { StatusCell(row: $0, model: model) }
-            .width(min: 90, ideal: 156)
+            .width(min: 132, ideal: 156)
             .customizationID("status")
         TableColumn("Time left", value: \.secondsLeft) { TimeLeftCell(id: $0.id, model: model) }
-            .width(min: 60, ideal: 104)
+            .width(min: 76, ideal: 104)
             .customizationID("timeLeft")
         TableColumn("Transfer rate", value: \.bytesPerSecond) { RateCell(id: $0.id, model: model) }
-            .width(min: 60, ideal: 104)
+            .width(min: 80, ideal: 104)
             .customizationID("rate")
-        TableColumn("Last try", value: \.lastTry) { Text($0.lastTryText).monospacedDigit() }
-            .width(min: 80, ideal: 130)
+        TableColumn("Last try", value: \.lastTry) { Text($0.lastTryText).monospacedDigit().help($0.lastTryText) }
+            .width(min: 100, ideal: 130)
             .customizationID("lastTry")
     }
 
@@ -149,7 +150,7 @@ private struct StatusCell: View {
 
     var body: some View {
         switch row.status {
-        case .plain(let text): Text(text)
+        case .plain(let text): Text(text).help(text)
         case .problem(let text):
             Text(text).fontWeight(.semibold).help(text)
                 .coloured(Theme.error, unless: row.isSelected)
@@ -162,7 +163,7 @@ private struct StatusCell: View {
         if let fraction = item?.fraction(live: live) {
             HStack(spacing: 8) {
                 Text("\(Int(fraction * 100))%").monospacedDigit().frame(width: 34, alignment: .leading)
-                FlatProgressBar(fraction: fraction, height: 7)
+                FlatProgressBar(fraction: fraction, height: 7, fill: Theme.accent, isSelected: row.isSelected)
             }
         } else {
             Text("Downloading, \(Format.size(live?.received ?? item?.receivedBytes))").monospacedDigit()

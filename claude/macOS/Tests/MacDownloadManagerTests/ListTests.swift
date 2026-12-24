@@ -163,6 +163,9 @@ private func file(_ name: String = "a.zip", _ state: DownloadState = .notStarted
         #expect(Format.date(Date()).hasPrefix("Today "))
         let yesterday = try #require(Calendar.current.date(byAdding: .day, value: -1, to: Date()))
         #expect(Format.date(yesterday).hasPrefix("Yesterday "))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        #expect(Format.clock(Date(timeIntervalSince1970: 18 * 3600 + 120), calendar) == "18:02", "like the times of the queues")
     }
 
     @Test func everyFailureHasWords() {

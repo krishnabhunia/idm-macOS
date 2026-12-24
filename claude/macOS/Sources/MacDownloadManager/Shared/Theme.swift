@@ -12,6 +12,8 @@ enum Theme {
     static let warning = Color(light: 0xA05A00, dark: 0xF0B96A)
     static let warningBackground = Color(light: 0xFBF1DD, dark: 0x3A2E18)
     static let secondaryText = Color(light: 0x525C59, dark: 0xA9B6B2)
+    /// Behind the title and the tabs of a window that has tabs.
+    static let titleBar = Color(light: 0xE6EBEA, dark: 0x27302E)
 
     // Toolbar icons
     static let go = Color(light: 0x0B6B5D, dark: 0x6ED3C0)
@@ -57,11 +59,16 @@ enum Format {
     /// "Today 18:02", "Yesterday 23:15", "12 Dec 2026 09:30"
     static func date(_ date: Date?) -> String {
         guard let date else { return "" }
-        let time = date.formatted(.dateTime.hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits))
         let calendar = Calendar.current
+        let time = clock(date, calendar)
         if calendar.isDateInToday(date) { return "Today \(time)" }
         if calendar.isDateInYesterday(date) { return "Yesterday \(time)" }
         return date.formatted(.dateTime.day().month(.abbreviated).year()) + " " + time
+    }
+
+    /// "18:02", on every Mac: the times of the queues are written the same way.
+    static func clock(_ date: Date, _ calendar: Calendar) -> String {
+        ClockTime(calendar.component(.hour, from: date), calendar.component(.minute, from: date)).text
     }
 
     /// "~/Downloads/Compressed"

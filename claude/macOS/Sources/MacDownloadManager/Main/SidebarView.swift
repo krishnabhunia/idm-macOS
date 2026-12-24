@@ -61,18 +61,23 @@ struct SidebarView: View {
     }
 
     private var queuesRow: some View {
-        HStack(spacing: 4) {
-            SidebarRow(name: "Queues", symbol: MainSymbol.queues,
-                       count: model.manager.items.count(where: SidebarItem.queues.contains), isSelected: model.sidebar == .queues)
-            Button { showsQueues.toggle() } label: {
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
-                    .rotationEffect(.degrees(showsQueues ? 90 : 0))
-                    .frame(width: 12)
+        SidebarRow(name: "Queues", symbol: MainSymbol.queues,
+                   count: model.manager.items.count(where: SidebarItem.queues.contains), isSelected: model.sidebar == .queues)
+            // The arrow stands after the name, so that the count stays in line with the others.
+            .overlay(alignment: .leading) {
+                HStack(spacing: 6) {
+                    Text("Queues").hidden()
+                    Button { showsQueues.toggle() } label: {
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                            .rotationEffect(.degrees(showsQueues ? 90 : 0))
+                            .frame(width: 12, height: 16).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(showsQueues ? "Hide queues" : "Show queues")
+                }
+                .padding(.leading, SidebarRow.nameStart)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(showsQueues ? "Hide queues" : "Show queues")
-        }
-        .tag(SidebarItem.queues)
+            .tag(SidebarItem.queues)
     }
 
     /// Board B12, "Right-click a queue".
@@ -90,14 +95,17 @@ struct SidebarView: View {
 }
 
 private struct SidebarRow: View {
+    private static let iconWidth: CGFloat = 18, spacing: CGFloat = 7
+    static let nameStart = iconWidth + spacing
+
     let name: String
     let symbol: String
     let count: Int
     let isSelected: Bool
 
     var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: symbol).frame(width: 18)
+        HStack(spacing: Self.spacing) {
+            Image(systemName: symbol).frame(width: Self.iconWidth)
                 .coloured(Theme.accent, unless: isSelected)
                 .accessibilityHidden(true)
             Text(name).lineLimit(1)

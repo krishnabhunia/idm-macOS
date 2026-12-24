@@ -62,6 +62,15 @@ import Testing
         #expect(DialogText.summary(pending).detail
             == "Can be paused and resumed. Already fetched \(Format.size(86_000_000)) while you decide.")
 
+        // The amber box below it says why, so this line names the file and its server.
+        pending.canResume = false
+        #expect(DialogText.summary(pending).title == "a.zip, \(Format.size(1_120_000_000))")
+        #expect(DialogText.summary(pending).detail.hasPrefix("files.example.org. Already fetched "))
+        pending.fetchedBytes = 0
+        #expect(DialogText.summary(pending).detail == "files.example.org")
+        pending.totalBytes = nil
+        #expect(DialogText.summary(pending).title == "a.zip, size unknown")
+
         pending.problem = .notFound
         #expect(DialogText.summary(pending).detail == "File not found on the server.")
     }
@@ -118,6 +127,8 @@ import Testing
         #expect(DialogText.connection(.init(id: 1, received: 5_000_000, length: nil, phase: .receiving)).downloaded == Format.size(5_000_000))
         let known = DialogText.connection(.init(id: 1, received: 5_000_000, length: 9_000_000, phase: .done))
         #expect(known.downloaded == "\(Format.size(5_000_000)) of \(Format.size(9_000_000))")
+        let counting = DialogText.connection(.init(id: 1, received: 399_400_000, length: 775_000_000, phase: .receiving))
+        #expect(counting.downloaded == "\(Format.size(399_000_000)) of \(Format.size(775_000_000))", "decimals would make it jump")
         #expect(known.info == "Finished")
     }
 
