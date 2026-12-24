@@ -9,6 +9,7 @@ struct QueueScheduleTab: View {
         @Bindable var manager = model.manager
         let queue = manager[queue: queueID]
         let binding = $manager[queue: queueID]
+        let hasNoTime = queue.schedule.startsAt == nil && queue.schedule.stopsAt == nil
         VStack(alignment: .leading, spacing: 13) {
             CardBox {
                 HStack(spacing: 8) {
@@ -25,10 +26,11 @@ struct QueueScheduleTab: View {
                             Toggle("", isOn: binding.schedule.days[includes: weekday.day]).labelsHidden()
                                 .accessibilityLabel(weekday.name)
                             Text(weekday.name).font(.system(size: 12)).accessibilityHidden(true)
+                                .foregroundStyle(hasNoTime ? Color(nsColor: .disabledControlTextColor) : .primary)
                         }
                     }
                 }
-                .disabled(queue.schedule.startsAt == nil && queue.schedule.stopsAt == nil)
+                .disabled(hasNoTime)
                 Toggle("Keep the Mac awake until this queue has run", isOn: binding.keepsAwakeUntilRun)
                     .disabled(queue.schedule.startsAt == nil)
             }
@@ -43,7 +45,7 @@ struct QueueScheduleTab: View {
                 Picker("When the queue is done", selection: binding.whenDone) {
                     ForEach(FinishAction.allCases, id: \.self) { Text($0.queueTitle).tag($0) }
                 }
-                .labelsHidden().frame(width: 190)
+                .wideMenu().frame(width: 190)
                 .onChange(of: queue.whenDone) { _, action in
                     if action == .shutDown { MacSystemServices.askToAllowShutDown() }
                 }

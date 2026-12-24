@@ -29,7 +29,7 @@ struct NumberedURLsView: View {
             }
             HStack(alignment: .bottom, spacing: 10) {
                 LabeledField("Replace * with") {
-                    Picker("", selection: $kind) { ForEach(Kind.allCases) { Text($0.rawValue).tag($0) } }.labelsHidden()
+                    Picker("", selection: $kind) { ForEach(Kind.allCases) { Text($0.rawValue).tag($0) } }.wideMenu()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 small("From", $from)
@@ -43,7 +43,7 @@ struct NumberedURLsView: View {
                         ForEach(model.manager.categories) { Text($0.name).tag(UUID?.some($0.id)) }
                         Text("No category").tag(UUID?.none)
                     }
-                    .labelsHidden()
+                    .wideMenu()
                 }
                 LabeledField("Add to") { BatchStartPicker(selection: $start) }
             }
@@ -148,7 +148,7 @@ struct BatchStartPicker: View {
             ForEach(model.manager.queues) { Text($0.name).tag(BatchStart.queue($0.id)) }
             Text("No queue, start now").tag(BatchStart.now)
         }
-        .labelsHidden()
+        .wideMenu()
     }
 
     static func addTitle(_ count: Int) -> String { count == 1 ? "Add 1 file" : "Add \(count) files" }

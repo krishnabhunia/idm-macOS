@@ -30,24 +30,26 @@ struct QueueFilesTab: View {
     }
 
     private func table(_ items: [DownloadItem], order: [UUID]) -> some View {
-        Table(of: DownloadItem.self, selection: $selection) {
-            TableColumn("File name") { item in
+        Table(of: SelectableRow<DownloadItem>.self, selection: $selection) {
+            TableColumn("File name") { row in
                 Label {
-                    Text(item.fileName).lineLimit(1).truncationMode(.middle)
+                    Text(row.value.fileName).lineLimit(2).truncationMode(.middle)
                 } icon: {
-                    Image(systemName: model.manager.category(item.categoryID)?.symbol.systemImage ?? "doc").foregroundStyle(Theme.accent)
+                    Image(systemName: model.manager.category(row.value.categoryID)?.symbol.systemImage ?? "doc")
+                        .coloured(Theme.accent, unless: row.isSelected).frame(width: 18)
                 }
-                .help(item.fileName)
+                .help(row.value.fileName)
             }
-            TableColumn("Size") { item in Text(Format.size(item.totalBytes, isEstimate: item.sizeIsEstimate)) }
-                .width(min: 60, ideal: 75)
-            TableColumn("Status") { item in Text(status(item)).help(status(item)) }
-                .width(min: 60, ideal: 90)
-            TableColumn("Time left") { item in Text(Format.time(model.manager.secondsLeft(item.id))) }
-                .width(min: 60, ideal: 85)
+            .width(min: 160, ideal: 190)
+            TableColumn("Size") { row in Text(Format.size(row.value.totalBytes, isEstimate: row.value.sizeIsEstimate)) }
+                .width(min: 60, ideal: 66, max: 95)
+            TableColumn("Status") { row in Text(status(row.value)).help(status(row.value)) }
+                .width(min: 60, ideal: 70, max: 130)
+            TableColumn("Time left") { row in Text(Format.time(model.manager.secondsLeft(row.id))) }
+                .width(min: 60, ideal: 73, max: 90)
         } rows: {
-            ForEach(items) { item in
-                TableRow(item).draggable(item.id.uuidString)
+            ForEach(items.map { SelectableRow(value: $0, isSelected: selection.contains($0.id)) }) { row in
+                TableRow(row).draggable(row.id.uuidString)
             }
             .dropDestination(for: String.self) { offset, texts in drop(texts, at: offset, in: order) }
         }

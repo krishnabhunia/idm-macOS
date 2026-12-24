@@ -5,6 +5,12 @@ import SwiftUI
 /// Picks files from a list of links, copied by the user or sent by a browser.
 struct LinkListView: View {
     private enum Folder: Hashable { case ofCategory, one(URL), choose }
+    /// What the table shows is part of its rows, so that a row is drawn again when it changes.
+    private struct Row: Identifiable {
+        let entry: BatchEntry
+        let isTicked: Bool, isChecking: Bool, isHighlighted: Bool
+        var id: UUID { entry.id }
+    }
 
     @Environment(AppModel.self) private var model
     @Environment(\.closePrompt) private var closePrompt
@@ -39,7 +45,7 @@ struct LinkListView: View {
                     Text("All types").tag(String?.none)
                     ForEach(typeNames, id: \.self) { Text($0).tag(String?.some($0)) }
                 }
-                .labelsHidden().frame(width: 150)
+                .wideMenu().frame(width: 150)
             }
             HStack(spacing: 10) {
                 LabeledField("Save each file to") { folderPicker }
@@ -64,19 +70,24 @@ struct LinkListView: View {
     }
 
     private func table(_ shown: [BatchEntry]) -> some View {
-        Table(shown, selection: $highlighted) {
-            TableColumn("File") { entry in
-                Toggle(isOn: $ticked[includes: entry.id]) {
-                    Text(entry.fileName).lineLimit(1).truncationMode(.middle)
+        let rows = shown.map {
+            Row(entry: $0, isTicked: ticked.contains($0.id), isChecking: asked.contains($0.id) && !checked.contains($0.id),
+                isHighlighted: highlighted.contains($0.id))
+        }
+        return Table(rows, selection: $highlighted) {
+            TableColumn("File") { row in
+                Toggle(isOn: Binding { row.isTicked } set: { ticked[includes: row.id] = $0 }) {
+                    Text(row.entry.fileName).lineLimit(1).truncationMode(.middle)
                 }
-                .toggleStyle(.checkbox).help(entry.url.absoluteString)
+                .toggleStyle(.checkbox).help(row.entry.url.absoluteString)
             }
-            TableColumn("Type") { entry in Text(typeName(entry)) }.width(min: 80, ideal: 130)
-            TableColumn("Size") { entry in
-                Text(asked.contains(entry.id) && !checked.contains(entry.id) ? "Checking…" : Format.size(entry.size))
-                    .foregroundStyle(entry.size == nil ? Theme.secondaryText : Color.primary)
+            .width(min: 180, ideal: 271)
+            TableColumn("Type") { row in Text(typeName(row.entry)) }.width(min: 80, ideal: 125, max: 140)
+            TableColumn("Size") { row in
+                Text(row.isChecking ? "Checking…" : Format.size(row.entry.size))
+                    .coloured(row.entry.size == nil ? Theme.secondaryText : .primary, unless: row.isHighlighted)
             }
-            .width(min: 70, ideal: 105)
+            .width(min: 70, ideal: 100, max: 115)
         }
         .tableStyle(.bordered)
         .frame(height: 230)
@@ -93,7 +104,7 @@ struct LinkListView: View {
             if case .one(let url) = folder { Text(Format.path(url)).tag(folder) }
             Text("One folder…").tag(Folder.choose)
         }
-        .labelsHidden()
+        .wideMenu()
         .onChange(of: folder) { old, new in
             guard new == .choose else { return }
             // Later, because a panel must not open while the window is being updated.

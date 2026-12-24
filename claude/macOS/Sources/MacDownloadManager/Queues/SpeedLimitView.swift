@@ -87,7 +87,7 @@ private struct RateField: View {
             NumberBox(label, value: $bytesPerSecond[in: unit], in: unit == .megabytes ? 0.01...100_000 : 1...100_000_000,
                       decimals: 2, width: 64)
             Picker(unitLabel, selection: $unit) { ForEach(RateUnit.allCases) { Text($0.title).tag($0) } }
-                .labelsHidden().frame(width: 90)
+                .wideMenu().frame(width: 90)
         }
         // The number stays and its meaning changes, like in any "number and unit" pair.
         .onChange(of: unit) { old, new in

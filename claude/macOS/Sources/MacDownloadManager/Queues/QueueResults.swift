@@ -14,7 +14,7 @@ struct QueueReportView: View {
                 TableColumn("What happened") { row in Text(result(row)).help(result(row)) }
             }
             .tableStyle(.bordered)
-            .frame(height: min(360, max(130, CGFloat(report.rows.count) * 26 + 36)))
+            .frame(height: min(360, CGFloat(report.rows.count) * 24 + 30))
             PromptFooter {
                 Button("Close") { closePrompt() }.keyboardShortcut(.cancelAction)
                 Button(report.failed.count == 1 ? "Retry 1 failed file" : "Retry \(report.failed.count) failed files") {

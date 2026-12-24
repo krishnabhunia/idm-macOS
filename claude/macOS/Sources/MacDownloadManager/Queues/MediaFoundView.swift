@@ -3,6 +3,12 @@ import SwiftUI
 
 struct MediaFoundView: View {
     @Environment(AppModel.self) private var model
+    /// The choice is part of the row, so that size and button follow it.
+    private struct Row: Identifiable {
+        let media: FoundMedia
+        let choice: MediaVariant?
+        var id: UUID { media.id }
+    }
     /// The quality picked for each entry. The first one, the best, is used until the user picks.
     @State private var picked: [UUID: String] = [:]
 
@@ -11,7 +17,7 @@ struct MediaFoundView: View {
         VStack(alignment: .leading, spacing: 13) {
             Hint("Video and audio found on pages open in your connected browsers.")
             table(found)
-                .frame(minHeight: 246)
+                .frame(minHeight: 210)
                 .overlay { if found.isEmpty { Hint("Nothing found yet.").allowsHitTesting(false) } }
             if FFmpegJoiner.installedURL() == nil, found.contains(where: { choice(for: $0)?.container == "ts" }) {
                 Hint("This Mac has no FFmpeg, so some of these videos are saved as .ts instead of .mp4. "
@@ -23,37 +29,40 @@ struct MediaFoundView: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 760, idealWidth: 760, minHeight: 435, idealHeight: 435)
+        .frame(minWidth: 760, idealWidth: 760, minHeight: 403, idealHeight: 403)
     }
 
     private func table(_ found: [FoundMedia]) -> some View {
-        Table(found) {
-            TableColumn("Title") { media in
+        Table(found.map { Row(media: $0, choice: choice(for: $0)) }) {
+            TableColumn("Title") { row in
+                let media = row.media
                 Label {
                     Text(media.title).lineLimit(2)
                 } icon: {
-                    Image(systemName: media.isAudio ? "music.note" : "play.rectangle").foregroundStyle(Theme.accent)
+                    Image(systemName: media.isAudio ? "music.note" : "play.rectangle").foregroundStyle(Theme.accent).frame(width: 18)
                 }
                 .help(media.page?.absoluteString ?? media.title)
             }
-            .width(min: 180, ideal: 245)
-            TableColumn("Type") { media in Text(media.isAudio ? "Audio" : "Video") }
-                .width(min: 50, ideal: 70)
-            TableColumn("Quality") { media in
-                if media.problem == nil, let best = media.variants.first {
-                    Picker("Quality for \(media.title)", selection: $picked[media.id][or: best.id]) {
+            .width(min: 220, ideal: 237)
+            TableColumn("Type") { row in Text(row.media.isAudio ? "Audio" : "Video") }
+                .width(50)
+            TableColumn("Quality") { row in
+                let media = row.media
+                if let choice = row.choice {
+                    Picker("Quality for \(media.title)", selection: Binding { choice.id } set: { picked[media.id] = $0 }) {
                         ForEach(media.variants) { Text($0.label).tag($0.id) }
                     }
-                    .labelsHidden()
+                    .wideMenu()
                 }
             }
-            .width(min: 120, ideal: 145)
-            TableColumn("Size") { media in
-                if let variant = choice(for: media) { Text(Format.size(variant.size, isEstimate: variant.sizeIsEstimate)) }
+            .width(132)
+            TableColumn("Size") { row in
+                if let variant = row.choice { Text(Format.size(variant.size, isEstimate: variant.sizeIsEstimate)) }
             }
-            .width(min: 80, ideal: 115)
-            TableColumn("Download") { media in
-                if let variant = choice(for: media) {
+            .width(92)
+            TableColumn("Download") { row in
+                let media = row.media
+                if let variant = row.choice {
                     Button("Download") {
                         Task { await model.manager.proposeMedia(media.id, variantID: variant.id) }
                     }
@@ -63,7 +72,7 @@ struct MediaFoundView: View {
                     Text(reason(media.problem)).lineLimit(2)
                 }
             }
-            .width(min: 100, ideal: 145)
+            .width(130)
         }
         .tableStyle(.bordered)
     }

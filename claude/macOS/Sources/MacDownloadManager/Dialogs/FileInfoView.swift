@@ -112,7 +112,7 @@ private struct FileInfoForm: View {
             if categoryID == nil { Text("No category").tag(UUID?.none) }
             ForEach(manager.categories) { Text($0.name).tag(UUID?.some($0.id)) }
         }
-        .labelsHidden()
+        .wideMenu()
     }
 
     private var queuePicker: some View {
@@ -121,7 +121,7 @@ private struct FileInfoForm: View {
             ForEach(manager.queues) { Text(DialogText.queueChoice($0)).tag(UUID?.some($0.id)) }
             Text("No queue, I’ll start it myself").tag(UUID?.none)
         }
-        .labelsHidden()
+        .wideMenu()
     }
 
     private var summary: some View {
@@ -129,7 +129,7 @@ private struct FileInfoForm: View {
         return HStack(spacing: 11) {
             FileKindIcon(category: category)
             VStack(alignment: .leading, spacing: 1) {
-                Text(text.title).font(.system(size: 15, weight: .semibold))
+                Text(text.title).font(.system(size: 15, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                 if !text.detail.isEmpty { Hint(text.detail) }
             }
             .accessibilityElement(children: .combine)
