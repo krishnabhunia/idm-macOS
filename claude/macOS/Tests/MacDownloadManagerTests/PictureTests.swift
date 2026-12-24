@@ -20,6 +20,36 @@ struct PictureTests {
         model.sidebar = .all
         model.searchText = "nothing like this"
         try await draw(model, as: "B01-search-without-results", look)
+        model.searchText = ""
+        model.manager.settings.speed = SpeedLimits(isOn: true, limitsTotal: true, limitsEach: true, onlyBetween: true)
+        try await draw(model, as: "B12-long-status-bar", look)
+    }
+
+    /// Pages that open only after a click.
+    @Test(arguments: Pictures.Look.allCases)
+    func otherPages(look: Pictures.Look) async throws {
+        NSApplication.shared.appearance = look.appearance
+        let model = Samples.model()
+        let window = NSWindow(contentRect: NSRect(x: 60, y: 60, width: 700, height: 510), styleMask: [.titled, .closable],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = HostedContent(SchedulerView(tab: .files).environment(model))
+        window.setContentSize(NSSize(width: 700, height: 510))
+        window.orderFrontRegardless()
+        try await Pictures.save(window, as: "B07-scheduler-files", look)
+        window.close()
+
+        let windows = WindowManager(model: model)
+        model.statusTabRequest = Samples.ubuntu
+        windows.open(.status(Samples.ubuntu))
+        let status = try #require(NSApp.windows.last { $0 is PromptWindow && $0.isVisible })
+        try await Pictures.save(status, as: "B05-status-speed", look)
+        status.close()
+        model.schedulerRequest = Samples.night
+        windows.open(.scheduler)
+        let scheduler = try #require(NSApp.windows.last { $0 is PromptWindow && $0.isVisible })
+        try await Pictures.save(scheduler, as: "B07-scheduler-night", look)
+        scheduler.close()
     }
 
     @Test(arguments: Pictures.Look.allCases)
