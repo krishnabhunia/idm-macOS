@@ -83,7 +83,13 @@ jobs:
 
       - name: Show crash reports
         if: failure()
-        run: cat ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -n 400 || true
+        # The runner also has reports of its own programs, some of them old.
+        run: |
+          cd ~/Library/Logs/DiagnosticReports 2>/dev/null || exit 0
+          find . -name '*.ips' -mmin -60 ! -name 'nsattributedstringagent*' | while read -r report; do
+            echo "== $report"
+            head -n 400 "$report"
+          done
 
   extension:
     runs-on: ubuntu-latest
